@@ -1,0 +1,36 @@
+name: 'Tonic Suite CI'
+description: 'Trigger a Tonic Suite automated test run from GitHub Actions and report results back to your pipeline.'
+branding:
+  icon: 'check-circle'
+  color: 'purple'
+
+inputs:
+  client-id:
+    description: 'Tonic pipeline credential client ID. Store as a GitHub Secret (TONIC_CLIENT_ID).'
+    required: true
+  client-secret:
+    description: 'Tonic pipeline credential client secret. Store as a GitHub Secret (TONIC_CLIENT_SECRET).'
+    required: true
+  profile-id:
+    description: 'The Tonic pipeline profile ID that defines which test suites to run.'
+    required: true
+  api-url:
+    description: 'Tonic Middleware API base URL. Override for SIT or UAT environments.'
+    required: false
+    default: 'https://api.tonicsuite.io/v1.0'
+  timeout-minutes:
+    description: 'Maximum minutes to wait for a run to complete before marking it as ERROR.'
+    required: false
+    default: '30'
+
+outputs:
+  run-id:
+    description: 'The Tonic run ID. Use this to find the run in the Tonic UI.'
+  verdict:
+    description: 'The run verdict: PASS, FAIL, or ERROR.'
+  report-url:
+    description: 'Presigned S3 URL to the JUnit XML report. Valid for 15 minutes after the run completes.'
+
+runs:
+  using: 'node20'
+  main: 'dist/index.js'
