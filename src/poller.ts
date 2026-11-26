@@ -4,7 +4,6 @@ import { RunStatus } from './types';
 
 const TERMINAL_STATES: RunStatus[] = ['COMPLETE', 'FAILED', 'ERROR', 'CANCELLED'];
 
-// Backoff intervals in ms: 10s → 20s → 30s → 60s (cap)
 const BACKOFF_MS = [10_000, 20_000, 30_000, 60_000];
 
 function jitter(ms: number): number {
@@ -16,7 +15,6 @@ function sleep(ms: number): Promise<void> {
 }
 
 export async function pollUntilComplete(
-  apiUrl: string,
   token: string,
   runId: string,
   timeoutMinutes: number
@@ -25,7 +23,7 @@ export async function pollUntilComplete(
   let attempt = 0;
 
   while (true) {
-    const { status } = await getRunStatus(apiUrl, token, runId);
+    const { status } = await getRunStatus(token, runId);
     core.info(`Run ${runId} — status: ${status}`);
 
     if (TERMINAL_STATES.includes(status)) {

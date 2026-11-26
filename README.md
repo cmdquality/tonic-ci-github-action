@@ -10,7 +10,7 @@ Run your [Tonic Suite](https://tonicsuite.io) automated tests directly from a Gi
   with:
     client-id: ${{ secrets.TONIC_CLIENT_ID }}
     client-secret: ${{ secrets.TONIC_CLIENT_SECRET }}
-    profile-id: 'your-profile-id'
+    profile: 'your-profile-id'
 ```
 
 ## Prerequisites
@@ -28,8 +28,9 @@ Before adding this action to a workflow you need a **pipeline credential** and a
 |---|---|---|---|
 | `client-id` | Yes | — | Tonic pipeline credential client ID (`TONIC_CLIENT_ID`) |
 | `client-secret` | Yes | — | Tonic pipeline credential client secret (`TONIC_CLIENT_SECRET`) |
-| `profile-id` | Yes | — | Pipeline profile ID — defines which test suites to run |
-| `api-url` | No | `https://api.tonicsuite.io/v1.0` | Override for SIT or UAT environments |
+| `profile` | Yes | — | Pipeline profile ID — defines which test suites to run |
+| `mode` | No | `gate` | `gate` — FAIL verdict fails the job and blocks the release. `report-only` — job always succeeds; verdict is reported in outputs only. |
+| `on-error` | No | `fail` | What to do when the run ends with an `ERROR` verdict. `fail` — fails the job. `continue` — job succeeds and the error is logged. |
 | `timeout-minutes` | No | `30` | Maximum minutes to wait before marking the run as `ERROR` |
 
 ## Outputs
@@ -38,6 +39,7 @@ Before adding this action to a workflow you need a **pipeline credential** and a
 |---|---|
 | `run-id` | The Tonic run ID — use this to find the run in the Tonic UI |
 | `verdict` | `PASS`, `FAIL`, or `ERROR` |
+| `pass-rate` | Percentage of tests that passed, e.g. `"87.50"` |
 | `report-url` | Presigned URL to the JUnit XML report (valid for 15 minutes) |
 
 ## Full example
@@ -60,12 +62,16 @@ jobs:
         with:
           client-id: ${{ secrets.TONIC_CLIENT_ID }}
           client-secret: ${{ secrets.TONIC_CLIENT_SECRET }}
-          profile-id: 'prof-id-001'
+          profile: 'prof-id-001'
+          mode: 'gate'
+          on-error: 'fail'
           timeout-minutes: '45'
 
-      - name: Show verdict
+      - name: Show results
         if: always()
-        run: echo "Verdict — ${{ steps.tonic.outputs.verdict }}"
+        run: |
+          echo "Verdict   — ${{ steps.tonic.outputs.verdict }}"
+          echo "Pass rate — ${{ steps.tonic.outputs.pass-rate }}%"
 
       - name: Upload JUnit report
         if: always()
@@ -74,11 +80,13 @@ jobs:
 
 ## Verdict behaviour
 
-| Verdict | Meaning | Job result |
-|---|---|---|
-| `PASS` | All test cases passed | Job succeeds |
-| `FAIL` | One or more test cases failed | Job fails; failed tests annotated in the summary |
-| `ERROR` | Platform, environment, or configuration error | Job fails; `errorSource` logged |
+| Verdict | `mode` | `on-error` | Job result |
+|---|---|---|---|
+| `PASS` | any | any | Succeeds |
+| `FAIL` | `gate` | any | Fails; failed tests annotated |
+| `FAIL` | `report-only` | any | Succeeds; failed tests logged as warnings |
+| `ERROR` | any | `fail` | Fails |
+| `ERROR` | any | `continue` | Succeeds; error logged as warning |
 
 ## Security
 

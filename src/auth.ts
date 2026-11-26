@@ -1,12 +1,11 @@
 import * as http from '@actions/http-client';
+import { TOKEN_URL } from './config';
 import { TokenResponse } from './types';
 
-// Cached token within a single action run
 let cachedToken: string | null = null;
 let tokenExpiresAt = 0;
 
 export async function getAccessToken(
-  apiUrl: string,
   clientId: string,
   clientSecret: string
 ): Promise<string> {
@@ -16,8 +15,6 @@ export async function getAccessToken(
   }
 
   const client = new http.HttpClient('tonic-ci-github-action');
-  const tokenUrl = `${apiUrl}/auth/token`;
-
   const body = new URLSearchParams({
     grant_type: 'client_credentials',
     client_id: clientId,
@@ -25,7 +22,7 @@ export async function getAccessToken(
     scope: 'ci/runs.execute ci/runs.read',
   }).toString();
 
-  const response = await client.post(tokenUrl, body, {
+  const response = await client.post(TOKEN_URL, body, {
     'Content-Type': 'application/x-www-form-urlencoded',
   });
 

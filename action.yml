@@ -11,13 +11,17 @@ inputs:
   client-secret:
     description: 'Tonic pipeline credential client secret. Store as a GitHub Secret (TONIC_CLIENT_SECRET).'
     required: true
-  profile-id:
+  profile:
     description: 'The Tonic pipeline profile ID that defines which test suites to run.'
     required: true
-  api-url:
-    description: 'Tonic Middleware API base URL. Override for SIT or UAT environments.'
+  mode:
+    description: 'gate — a FAIL verdict fails the job and blocks the release. report-only — the job always succeeds; verdict is reported in outputs only.'
     required: false
-    default: 'https://api.tonicsuite.io/v1.0'
+    default: 'gate'
+  on-error:
+    description: 'What to do when the run ends with an ERROR verdict. fail — fails the job. continue — the job succeeds and the error is logged.'
+    required: false
+    default: 'fail'
   timeout-minutes:
     description: 'Maximum minutes to wait for a run to complete before marking it as ERROR.'
     required: false
@@ -28,6 +32,8 @@ outputs:
     description: 'The Tonic run ID. Use this to find the run in the Tonic UI.'
   verdict:
     description: 'The run verdict: PASS, FAIL, or ERROR.'
+  pass-rate:
+    description: 'Percentage of tests that passed, e.g. "87.50".'
   report-url:
     description: 'Presigned S3 URL to the JUnit XML report. Valid for 15 minutes after the run completes.'
 

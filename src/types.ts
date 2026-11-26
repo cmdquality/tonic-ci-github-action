@@ -1,8 +1,12 @@
+export type Mode = 'gate' | 'report-only';
+export type OnError = 'fail' | 'continue';
+
 export interface ActionInputs {
   clientId: string;
   clientSecret: string;
-  profileId: string;
-  apiUrl: string;
+  profile: string;
+  mode: Mode;
+  onError: OnError;
   timeoutMinutes: number;
 }
 
@@ -36,6 +40,10 @@ export interface RunReportResponse {
   verdict: Verdict;
   errorSource: ErrorSource;
   summary: {
+    testsRun: number;
+    passed: number;
+    failed: number;
+    passRate: number;
     failedTests: FailedTest[];
   };
   junitXmlUrl: string;
