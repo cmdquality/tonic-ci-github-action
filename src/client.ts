@@ -1,6 +1,6 @@
 import * as http from '@actions/http-client';
 import { API_BASE_URL } from './config';
-import { TriggerRunResponse, RunStatusResponse, RunReportResponse } from './types';
+import { BuildContext, TriggerRunResponse, RunStatusResponse, RunReportResponse } from './types';
 
 function makeClient(token: string): http.HttpClient {
   return new http.HttpClient('tonic-ci-github-action', [], {
@@ -10,17 +10,23 @@ function makeClient(token: string): http.HttpClient {
 
 export async function triggerRun(
   token: string,
-  profile: string
+  profile: string,
+  buildContext: BuildContext
 ): Promise<TriggerRunResponse> {
   const client = makeClient(token);
   const response = await client.postJson<TriggerRunResponse>(
     `${API_BASE_URL}/ci/runs`,
-    { profileId: profile }
+    { profileId: profile, buildContext }
   );
   if (response.statusCode !== 201 && response.statusCode !== 200) {
     throw new Error(`Failed to trigger run (${response.statusCode})`);
   }
   return response.result!;
+}
+
+export async function cancelRun(token: string, runId: string): Promise<void> {
+  const client = makeClient(token);
+  await client.postJson(`${API_BASE_URL}/ci/runs/${runId}/cancel`, {});
 }
 
 export async function getRunStatus(

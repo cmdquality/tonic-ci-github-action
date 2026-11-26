@@ -1,5 +1,6 @@
-name: 'Tonic Suite CI'
-description: 'Trigger a Tonic Suite automated test run from GitHub Actions and report results back to your pipeline.'
+name: 'Tonic Suite CI — GitHub'
+author: 'Tonic Suite'
+description: 'Trigger a Tonic Suite test run, wait for results, annotate failures, and gate or report on the verdict.'
 branding:
   icon: 'check-circle'
   color: 'purple'
@@ -35,8 +36,10 @@ outputs:
   pass-rate:
     description: 'Percentage of tests that passed, e.g. "87.50".'
   report-url:
-    description: 'Presigned S3 URL to the JUnit XML report. Valid for 15 minutes after the run completes.'
+    description: 'Time-limited download URL for the JUnit XML report. Valid for 15 minutes after the run completes.'
+  tonic-url:
+    description: 'Permanent link to the full run report in the Tonic Suite UI (login required).'
 
 runs:
-  using: 'node20'
+  using: 'node24'
   main: 'dist/index.js'

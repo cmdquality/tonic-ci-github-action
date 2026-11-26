@@ -1,6 +1,14 @@
 export type Mode = 'gate' | 'report-only';
 export type OnError = 'fail' | 'continue';
 
+export interface BuildContext {
+  repository?: string;
+  branch?: string;
+  sha?: string;
+  prNumber?: string;
+  pipelineRunId?: string;
+}
+
 export interface ActionInputs {
   clientId: string;
   clientSecret: string;
@@ -48,4 +56,5 @@ export interface RunReportResponse {
   };
   junitXmlUrl: string;
   reportUrl: string;
+  tonicUrl?: string;
 }
