@@ -1,3 +1,4 @@
+import { execSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -31,12 +32,24 @@ function getInputs(): ActionInputs {
 }
 
 function getBuildContext(): BuildContext {
+  let commitTimestamp: string | undefined;
+  try {
+    const raw = execSync('git log -1 --format=%cI HEAD', {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    if (raw) commitTimestamp = raw;
+  } catch {
+    // no git binary or no checkout before this step — feedback time will be unavailable
+  }
+
   return {
     repository: process.env.GITHUB_REPOSITORY,
     branch: process.env.GITHUB_REF_NAME,
     sha: process.env.GITHUB_SHA,
     prNumber: process.env.GITHUB_REF?.match(/refs\/pull\/(\d+)\//)?.[1],
     pipelineRunId: process.env.GITHUB_RUN_ID,
+    commitTimestamp,
   };
 }
 

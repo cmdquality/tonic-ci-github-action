@@ -30,6 +30,8 @@ Trigger a [Tonic Suite](https://tonicsuite.io) automated test run directly from 
 3. Add them to your GitHub repository as secrets named `TONIC_CLIENT_ID` and `TONIC_CLIENT_SECRET`
 4. Go to **CI/CD → Profiles**, create a profile, and copy the profile ID
 
+> **Feedback time metrics:** The Tonic Suite usage dashboard tracks how long from your commit to test results (feedback time). To enable this, add `actions/checkout` as a step before this action — without a checkout, feedback time is unavailable and shown as N/A on the dashboard. The quick-start example below includes the checkout step.
+
 ---
 
 ## Inputs
@@ -99,6 +101,8 @@ jobs:
   tonic-tests:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - name: Run Tonic Suite tests
         id: tonic
         uses: cmdquality/tonic-ci-github-action@v1

@@ -4,6 +4,10 @@ process.env.GITHUB_SHA = 'deadbeef1234';
 process.env.GITHUB_REF = 'refs/heads/main';
 process.env.GITHUB_RUN_ID = '987654321';
 
+jest.mock('child_process', () => ({
+  execSync: jest.fn().mockReturnValue('2026-01-15T08:30:00+00:00\n'),
+}));
+
 jest.mock('@actions/core', () => ({
   getInput: jest.fn(),
   setOutput: jest.fn(),
@@ -87,6 +91,7 @@ describe('getBuildContext — env var reading', () => {
         sha: 'deadbeef1234',
         prNumber: undefined,
         pipelineRunId: '987654321',
+        commitTimestamp: '2026-01-15T08:30:00+00:00',
       }
     );
   });
@@ -117,5 +122,67 @@ describe('uploadJunitArtifact', () => {
         expect.any(String)
       );
     }
+  });
+});
+
+describe('getBuildContext — commitTimestamp fallback', () => {
+  it('omits commitTimestamp when git is unavailable', async () => {
+    jest.resetModules();
+
+    jest.doMock('child_process', () => ({
+      execSync: jest.fn().mockImplementation(() => { throw new Error('not a git repository'); }),
+    }));
+    jest.doMock('@actions/core', () => ({
+      getInput: jest.fn().mockReturnValue(''),
+      setOutput: jest.fn(),
+      setFailed: jest.fn(),
+      info: jest.fn(),
+      warning: jest.fn(),
+      error: jest.fn(),
+      summary: {
+        addHeading: jest.fn().mockReturnThis(),
+        addTable: jest.fn().mockReturnThis(),
+        addLink: jest.fn().mockReturnThis(),
+        write: jest.fn().mockResolvedValue(undefined),
+      },
+    }));
+    jest.doMock('@actions/artifact', () => ({
+      DefaultArtifactClient: jest.fn().mockImplementation(() => ({ uploadArtifact: jest.fn().mockResolvedValue({}) })),
+    }));
+    jest.doMock('@actions/http-client', () => ({
+      HttpClient: jest.fn().mockImplementation(() => ({ get: jest.fn().mockResolvedValue({ readBody: jest.fn().mockResolvedValue('') }) })),
+    }));
+    jest.doMock('../auth', () => ({ getAccessToken: jest.fn().mockResolvedValue('tok') }));
+    const triggerNoGit = jest.fn().mockResolvedValue({ runId: 'r-nogit' });
+    jest.doMock('../client', () => ({
+      triggerRun: triggerNoGit,
+      getRunReport: jest.fn().mockResolvedValue({
+        verdict: 'PASS',
+        errorSource: null,
+        summary: { testsRun: 1, passed: 1, failed: 0, passRate: 100, failedTests: [] },
+        junitXmlUrl: '',
+        reportUrl: '',
+      }),
+      getRunStatus: jest.fn(),
+      cancelRun: jest.fn(),
+    }));
+    jest.doMock('../poller', () => ({ pollUntilComplete: jest.fn().mockResolvedValue('COMPLETE') }));
+
+    const freshCore = await import('@actions/core');
+    (freshCore.getInput as jest.Mock).mockImplementation((name: string) => {
+      const map: Record<string, string> = {
+        'client-id': 'cid', 'client-secret': 'cs', profile: 'prof-001',
+        mode: 'gate', 'on-error': 'fail', 'timeout-minutes': '1',
+      };
+      return map[name] ?? '';
+    });
+
+    await import('../index');
+
+    expect(triggerNoGit).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      expect.objectContaining({ commitTimestamp: undefined }),
+    );
   });
 });

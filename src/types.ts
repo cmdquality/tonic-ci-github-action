@@ -7,6 +7,8 @@ export interface BuildContext {
   sha?: string;
   prNumber?: string;
   pipelineRunId?: string;
+  /** ISO 8601 commit author timestamp — present only when actions/checkout precedes this step. */
+  commitTimestamp?: string;
 }
 
 export interface ActionInputs {
