@@ -21,9 +21,9 @@ export interface ActionInputs {
 }
 
 export interface TokenResponse {
-  access_token: string;
-  expires_in: number;
-  token_type: string;
+  token: string;
+  tokenType: string;
+  expiresIn: number;
 }
 
 export interface TriggerRunResponse {

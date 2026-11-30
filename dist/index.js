@@ -83471,22 +83471,12 @@ async function getAccessToken(clientId, clientSecret) {
         return cachedToken;
     }
     const client = new http.HttpClient('tonic-ci-github-action');
-    const body = new URLSearchParams({
-        grant_type: 'client_credentials',
-        client_id: clientId,
-        client_secret: clientSecret,
-        scope: 'ci/runs.execute ci/runs.read',
-    }).toString();
-    const response = await client.post(config_1.TOKEN_URL, body, {
-        'Content-Type': 'application/x-www-form-urlencoded',
-    });
-    if (response.message.statusCode !== 200) {
-        const raw = await response.readBody();
-        throw new Error(`Token exchange failed (${response.message.statusCode}): ${raw}`);
+    const response = await client.postJson(config_1.TOKEN_URL, { clientId, clientSecret });
+    if (response.statusCode !== 200 || !response.result) {
+        throw new Error(`Token exchange failed (${response.statusCode})`);
     }
-    const data = JSON.parse(await response.readBody());
-    cachedToken = data.access_token;
-    tokenExpiresAt = now + data.expires_in * 1000;
+    cachedToken = response.result.token;
+    tokenExpiresAt = now + response.result.expiresIn * 1000;
     return cachedToken;
 }
 
@@ -83583,7 +83573,7 @@ async function getRunReport(token, runId) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.TOKEN_URL = exports.API_BASE_URL = void 0;
 exports.API_BASE_URL = process.env.TONIC_API_BASE_URL;
-exports.TOKEN_URL = `${exports.API_BASE_URL}/ci/auth/token`;
+exports.TOKEN_URL = `${exports.API_BASE_URL}/v1.0/auth/ci/token`;
 
 
 /***/ }),
