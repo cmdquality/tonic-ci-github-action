@@ -1,0 +1,4 @@
+# dist/ is built on Linux (as CI does) and must be committed byte for byte.
+# Bundled libraries such as tslib ship with CRLF line endings; without this, a Windows
+# checkout with core.autocrlf=true rewrites them and CI's "Verify dist was not changed" fails.
+dist/** -text
