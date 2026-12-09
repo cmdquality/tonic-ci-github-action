@@ -13,6 +13,7 @@ const BUILD_CONTEXT = {
   sha: 'deadbeef',
   prNumber: undefined,
   pipelineRunId: '987654',
+  buildNumber: 42,
 };
 
 function mockJson<T>(statusCode: number, result: T) {
@@ -32,7 +33,7 @@ describe('triggerRun', () => {
 
     expect(postJson).toHaveBeenCalledWith(
       expect.stringContaining('/ci/pipeline-test-runs'),
-      { runAddressId: 'prof-001' }
+      { runAddressId: 'prof-001', buildNumber: 42 }
     );
     expect(result.runId).toBe(CI_RUN_ID);
   });

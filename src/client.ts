@@ -13,12 +13,12 @@ function makeClient(token: string): http.HttpClient {
 export async function triggerRun(
   token: string,
   profile: string,
-  _buildContext: BuildContext
+  buildContext: BuildContext
 ): Promise<TriggerRunResponse> {
   const client = makeClient(token);
   const response = await client.postJson<{ ciRunId: string }>(
     `${CI_BASE}/pipeline-test-runs`,
-    { runAddressId: profile }
+    { runAddressId: profile, buildNumber: buildContext.buildNumber }
   );
   if (!response.statusCode || response.statusCode < 200 || response.statusCode >= 300) {
     throw new Error(`Failed to trigger run (${response.statusCode})`);

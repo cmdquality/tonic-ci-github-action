@@ -7,6 +7,8 @@ export interface BuildContext {
   sha?: string;
   prNumber?: string;
   pipelineRunId?: string;
+  /** Sequential build number — GITHUB_RUN_NUMBER. */
+  buildNumber?: number;
   /** ISO 8601 commit author timestamp — present only when actions/checkout precedes this step. */
   commitTimestamp?: string;
 }

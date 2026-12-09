@@ -83534,9 +83534,9 @@ function makeClient(token) {
         headers: { Authorization: `Bearer ${token}` },
     });
 }
-async function triggerRun(token, profile, _buildContext) {
+async function triggerRun(token, profile, buildContext) {
     const client = makeClient(token);
-    const response = await client.postJson(`${CI_BASE}/pipeline-test-runs`, { runAddressId: profile });
+    const response = await client.postJson(`${CI_BASE}/pipeline-test-runs`, { runAddressId: profile, buildNumber: buildContext.buildNumber });
     if (!response.statusCode || response.statusCode < 200 || response.statusCode >= 300) {
         throw new Error(`Failed to trigger run (${response.statusCode})`);
     }
@@ -83706,12 +83706,14 @@ function getBuildContext() {
     catch {
         // no git binary or no checkout before this step — feedback time will be unavailable
     }
+    const rawBuildNumber = parseInt(process.env.GITHUB_RUN_NUMBER ?? '', 10);
     return {
         repository: process.env.GITHUB_REPOSITORY,
         branch: process.env.GITHUB_REF_NAME,
         sha: process.env.GITHUB_SHA,
         prNumber: process.env.GITHUB_REF?.match(/refs\/pull\/(\d+)\//)?.[1],
         pipelineRunId: process.env.GITHUB_RUN_ID,
+        buildNumber: isNaN(rawBuildNumber) ? undefined : rawBuildNumber,
         commitTimestamp,
     };
 }

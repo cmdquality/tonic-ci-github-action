@@ -43,12 +43,14 @@ function getBuildContext(): BuildContext {
     // no git binary or no checkout before this step — feedback time will be unavailable
   }
 
+  const rawBuildNumber = parseInt(process.env.GITHUB_RUN_NUMBER ?? '', 10);
   return {
     repository: process.env.GITHUB_REPOSITORY,
     branch: process.env.GITHUB_REF_NAME,
     sha: process.env.GITHUB_SHA,
     prNumber: process.env.GITHUB_REF?.match(/refs\/pull\/(\d+)\//)?.[1],
     pipelineRunId: process.env.GITHUB_RUN_ID,
+    buildNumber: isNaN(rawBuildNumber) ? undefined : rawBuildNumber,
     commitTimestamp,
   };
 }
