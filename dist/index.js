@@ -83765,6 +83765,10 @@ async function run() {
         }
         return;
     }
+    if (report.verdict === 'CANCELLED') {
+        core.setFailed(`Run ${runId} was cancelled.`);
+        return;
+    }
     core.info('All tests passed.');
 }
 run().catch((err) => {
