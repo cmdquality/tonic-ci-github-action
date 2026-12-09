@@ -164,6 +164,11 @@ async function run(): Promise<void> {
     return;
   }
 
+  if (report.verdict === 'CANCELLED') {
+    core.setFailed(`Run ${runId} was cancelled.`);
+    return;
+  }
+
   core.info('All tests passed.');
 }
 

@@ -37,7 +37,7 @@ export interface RunStatusResponse {
   status: RunStatus;
 }
 
-export type Verdict = 'PASS' | 'FAIL' | 'ERROR';
+export type Verdict = 'PASS' | 'FAIL' | 'ERROR' | 'CANCELLED';
 export type ErrorSource = 'PLATFORM' | 'ENVIRONMENT' | 'CONFIGURATION' | null;
 
 export interface FailedTest {

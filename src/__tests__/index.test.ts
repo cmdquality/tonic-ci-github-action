@@ -125,6 +125,125 @@ describe('uploadJunitArtifact', () => {
   });
 });
 
+const flushPromises = () => new Promise<void>(resolve => { setTimeout(resolve, 50); });
+
+describe('verdict: CANCELLED from poller — sets the job as failed', () => {
+  it('calls setFailed when pollUntilComplete resolves CANCELLED', async () => {
+    jest.resetModules();
+
+    jest.doMock('child_process', () => ({
+      execSync: jest.fn().mockReturnValue('2026-01-15T08:30:00+00:00\n'),
+    }));
+    jest.doMock('@actions/core', () => ({
+      getInput: jest.fn(),
+      setOutput: jest.fn(),
+      setFailed: jest.fn(),
+      info: jest.fn(),
+      warning: jest.fn(),
+      error: jest.fn(),
+      summary: {
+        addHeading: jest.fn().mockReturnThis(),
+        addTable: jest.fn().mockReturnThis(),
+        addLink: jest.fn().mockReturnThis(),
+        write: jest.fn().mockResolvedValue(undefined),
+      },
+    }));
+    jest.doMock('@actions/artifact', () => ({
+      DefaultArtifactClient: jest.fn().mockImplementation(() => ({ uploadArtifact: jest.fn().mockResolvedValue({}) })),
+    }));
+    jest.doMock('@actions/http-client', () => ({
+      HttpClient: jest.fn().mockImplementation(() => ({
+        get: jest.fn().mockResolvedValue({ readBody: jest.fn().mockResolvedValue('') }),
+      })),
+    }));
+    jest.doMock('../auth', () => ({ getAccessToken: jest.fn().mockResolvedValue('tok') }));
+    jest.doMock('../client', () => ({
+      triggerRun: jest.fn().mockResolvedValue({ runId: 'run-c1' }),
+      getRunReport: jest.fn(),
+      getRunStatus: jest.fn(),
+      cancelRun: jest.fn(),
+    }));
+    jest.doMock('../poller', () => ({ pollUntilComplete: jest.fn().mockResolvedValue('CANCELLED') }));
+
+    const freshCore = await import('@actions/core');
+    (freshCore.getInput as jest.Mock).mockImplementation((name: string) => {
+      const map: Record<string, string> = {
+        'client-id': 'cid', 'client-secret': 'cs', profile: 'p1',
+        mode: 'gate', 'on-error': 'fail', 'timeout-minutes': '1',
+      };
+      return map[name] ?? '';
+    });
+
+    await import('../index');
+    await flushPromises();
+
+    expect(freshCore.setFailed).toHaveBeenCalledWith(expect.stringContaining('cancelled'));
+    const { getRunReport } = await import('../client');
+    expect(getRunReport).not.toHaveBeenCalled();
+  });
+});
+
+describe('verdict: CANCELLED from report — sets the job as failed', () => {
+  it('calls setFailed when the report returns verdict CANCELLED', async () => {
+    jest.resetModules();
+
+    jest.doMock('child_process', () => ({
+      execSync: jest.fn().mockReturnValue('2026-01-15T08:30:00+00:00\n'),
+    }));
+    jest.doMock('@actions/core', () => ({
+      getInput: jest.fn(),
+      setOutput: jest.fn(),
+      setFailed: jest.fn(),
+      info: jest.fn(),
+      warning: jest.fn(),
+      error: jest.fn(),
+      summary: {
+        addHeading: jest.fn().mockReturnThis(),
+        addTable: jest.fn().mockReturnThis(),
+        addLink: jest.fn().mockReturnThis(),
+        write: jest.fn().mockResolvedValue(undefined),
+      },
+    }));
+    jest.doMock('@actions/artifact', () => ({
+      DefaultArtifactClient: jest.fn().mockImplementation(() => ({ uploadArtifact: jest.fn().mockResolvedValue({}) })),
+    }));
+    jest.doMock('@actions/http-client', () => ({
+      HttpClient: jest.fn().mockImplementation(() => ({
+        get: jest.fn().mockResolvedValue({ readBody: jest.fn().mockResolvedValue('') }),
+      })),
+    }));
+    jest.doMock('../auth', () => ({ getAccessToken: jest.fn().mockResolvedValue('tok') }));
+    jest.doMock('../client', () => ({
+      triggerRun: jest.fn().mockResolvedValue({ runId: 'run-c2' }),
+      getRunReport: jest.fn().mockResolvedValue({
+        verdict: 'CANCELLED',
+        errorSource: null,
+        summary: { testsRun: 0, passed: 0, failed: 0, passRate: 0, failedTests: [] },
+        junitXmlUrl: '',
+        reportUrl: 'https://tonic/report',
+      }),
+      getRunStatus: jest.fn(),
+      cancelRun: jest.fn(),
+    }));
+    jest.doMock('../poller', () => ({ pollUntilComplete: jest.fn().mockResolvedValue('COMPLETE') }));
+
+    const freshCore = await import('@actions/core');
+    (freshCore.getInput as jest.Mock).mockImplementation((name: string) => {
+      const map: Record<string, string> = {
+        'client-id': 'cid', 'client-secret': 'cs', profile: 'p1',
+        mode: 'gate', 'on-error': 'fail', 'timeout-minutes': '1',
+      };
+      return map[name] ?? '';
+    });
+
+    await import('../index');
+    await flushPromises();
+
+    expect(freshCore.setFailed).toHaveBeenCalledWith(expect.stringContaining('cancelled'));
+    expect(freshCore.info).not.toHaveBeenCalledWith('All tests passed.');
+  });
+});
+
 describe('getBuildContext — commitTimestamp fallback', () => {
   it('omits commitTimestamp when git is unavailable', async () => {
     jest.resetModules();
