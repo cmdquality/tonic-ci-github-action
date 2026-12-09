@@ -3,6 +3,7 @@ process.env.GITHUB_REF_NAME = 'main';
 process.env.GITHUB_SHA = 'deadbeef1234';
 process.env.GITHUB_REF = 'refs/heads/main';
 process.env.GITHUB_RUN_ID = '987654321';
+process.env.GITHUB_RUN_NUMBER = '42';
 
 jest.mock('child_process', () => ({
   execSync: jest.fn().mockReturnValue('2026-01-15T08:30:00+00:00\n'),
@@ -91,6 +92,7 @@ describe('getBuildContext — env var reading', () => {
         sha: 'deadbeef1234',
         prNumber: undefined,
         pipelineRunId: '987654321',
+        buildNumber: 42,
         commitTimestamp: '2026-01-15T08:30:00+00:00',
       }
     );
