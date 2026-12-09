@@ -2,6 +2,8 @@ import * as http from '@actions/http-client';
 import { API_BASE_URL } from './config';
 import { BuildContext, TriggerRunResponse, RunStatusResponse, RunReportResponse } from './types';
 
+const CI_BASE = `${API_BASE_URL}/v1.0/ci`;
+
 function makeClient(token: string): http.HttpClient {
   return new http.HttpClient('tonic-ci-github-action', [], {
     headers: { Authorization: `Bearer ${token}` },
@@ -11,22 +13,22 @@ function makeClient(token: string): http.HttpClient {
 export async function triggerRun(
   token: string,
   profile: string,
-  buildContext: BuildContext
+  _buildContext: BuildContext
 ): Promise<TriggerRunResponse> {
   const client = makeClient(token);
-  const response = await client.postJson<TriggerRunResponse>(
-    `${API_BASE_URL}/ci/runs`,
-    { profileId: profile, buildContext }
+  const response = await client.postJson<{ ciRunId: string }>(
+    `${CI_BASE}/pipeline-test-runs`,
+    { runAddressId: profile }
   );
-  if (response.statusCode !== 201 && response.statusCode !== 200) {
+  if (!response.statusCode || response.statusCode < 200 || response.statusCode >= 300) {
     throw new Error(`Failed to trigger run (${response.statusCode})`);
   }
-  return response.result!;
+  return { runId: response.result!.ciRunId };
 }
 
 export async function cancelRun(token: string, runId: string): Promise<void> {
   const client = makeClient(token);
-  await client.postJson(`${API_BASE_URL}/ci/runs/${runId}/cancel`, {});
+  await client.postJson(`${CI_BASE}/pipeline-test-runs/${runId}/cancel`, {});
 }
 
 export async function getRunStatus(
@@ -34,13 +36,25 @@ export async function getRunStatus(
   runId: string
 ): Promise<RunStatusResponse> {
   const client = makeClient(token);
-  const response = await client.getJson<RunStatusResponse>(
-    `${API_BASE_URL}/ci/runs/${runId}`
+  const response = await client.getJson<{ finished: boolean; verdict: string | null }>(
+    `${CI_BASE}/pipeline-test-runs/${runId}/status`
   );
   if (response.statusCode !== 200) {
     throw new Error(`Failed to get run status (${response.statusCode})`);
   }
-  return response.result!;
+  const dto = response.result!;
+  let status: RunStatusResponse['status'];
+  if (!dto.finished) {
+    status = 'RUNNING';
+  } else {
+    switch (dto.verdict) {
+      case 'PASS': status = 'COMPLETE'; break;
+      case 'FAIL': status = 'FAILED'; break;
+      case 'CANCELLED': status = 'CANCELLED'; break;
+      default: status = 'ERROR';
+    }
+  }
+  return { runId, status };
 }
 
 export async function getRunReport(
@@ -48,11 +62,47 @@ export async function getRunReport(
   runId: string
 ): Promise<RunReportResponse> {
   const client = makeClient(token);
-  const response = await client.getJson<RunReportResponse>(
-    `${API_BASE_URL}/ci/runs/${runId}/report`
+
+  const statusResponse = await client.getJson<{ verdict: string | null; errorSource: string | null }>(
+    `${CI_BASE}/pipeline-test-runs/${runId}/status`
   );
-  if (response.statusCode !== 200) {
-    throw new Error(`Failed to get run report (${response.statusCode})`);
+  if (statusResponse.statusCode !== 200) {
+    throw new Error(`Failed to get run status for report (${statusResponse.statusCode})`);
   }
-  return response.result!;
+  const statusDto = statusResponse.result!;
+
+  let reportUrl = '';
+  let junitXmlUrl = '';
+  try {
+    const reportsResponse = await client.getJson<{
+      runs: Array<{
+        reports: Array<{ fileName: string; url: string }>;
+        logs: Array<{ fileName: string; url: string }>;
+      }>;
+    }>(`${CI_BASE}/pipeline-test-runs/${runId}/reports`);
+
+    const runs = reportsResponse.result?.runs ?? [];
+    if (runs.length > 0) {
+      reportUrl = runs[0].reports?.[0]?.url ?? '';
+      junitXmlUrl = runs[0].logs?.find(f => f.fileName.endsWith('.xml'))?.url ?? '';
+    }
+  } catch {
+    // Report links unavailable — verdict still drives gate decision
+  }
+
+  const verdict = (statusDto.verdict ?? 'ERROR') as RunReportResponse['verdict'];
+  return {
+    verdict,
+    errorSource: statusDto.errorSource as RunReportResponse['errorSource'],
+    summary: {
+      testsRun: 0,
+      passed: 0,
+      failed: 0,
+      passRate: verdict === 'PASS' ? 100 : 0,
+      failedTests: [],
+    },
+    junitXmlUrl,
+    reportUrl,
+    tonicUrl: undefined,
+  };
 }
