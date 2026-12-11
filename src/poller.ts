@@ -15,7 +15,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 export async function pollUntilComplete(
-  token: string,
+  auth: string,
   runId: string,
   timeoutMinutes: number
 ): Promise<RunStatus> {
@@ -23,7 +23,7 @@ export async function pollUntilComplete(
   let attempt = 0;
 
   while (true) {
-    const { status } = await getRunStatus(token, runId);
+    const { status } = await getRunStatus(auth, runId);
     core.info(`Run ${runId} — status: ${status}`);
 
     if (TERMINAL_STATES.includes(status)) {

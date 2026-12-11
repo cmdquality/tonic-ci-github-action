@@ -7,6 +7,10 @@ export interface BuildContext {
   sha?: string;
   prNumber?: string;
   pipelineRunId?: string;
+  /** Sequential build number — GITHUB_RUN_NUMBER. */
+  buildNumber?: number;
+  /** Workflow name — GITHUB_WORKFLOW. */
+  workflow?: string;
   /** ISO 8601 commit author timestamp — present only when actions/checkout precedes this step. */
   commitTimestamp?: string;
 }
@@ -14,16 +18,10 @@ export interface BuildContext {
 export interface ActionInputs {
   clientId: string;
   clientSecret: string;
-  profile: string;
+  runAddressId: string;
   mode: Mode;
   onError: OnError;
   timeoutMinutes: number;
-}
-
-export interface TokenResponse {
-  token: string;
-  tokenType: string;
-  expiresIn: number;
 }
 
 export interface TriggerRunResponse {
@@ -37,7 +35,7 @@ export interface RunStatusResponse {
   status: RunStatus;
 }
 
-export type Verdict = 'PASS' | 'FAIL' | 'ERROR';
+export type Verdict = 'PASS' | 'FAIL' | 'ERROR' | 'CANCELLED';
 export type ErrorSource = 'PLATFORM' | 'ENVIRONMENT' | 'CONFIGURATION' | null;
 
 export interface FailedTest {

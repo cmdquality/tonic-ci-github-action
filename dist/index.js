@@ -83422,62 +83422,14 @@ ZipStream.prototype.finalize = function() {
 /***/ }),
 
 /***/ 29081:
-/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+/***/ ((__unused_webpack_module, exports) => {
 
 "use strict";
 
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || (function () {
-    var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function (o) {
-            var ar = [];
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
-            return ar;
-        };
-        return ownKeys(o);
-    };
-    return function (mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        __setModuleDefault(result, mod);
-        return result;
-    };
-})();
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.getAccessToken = getAccessToken;
-const http = __importStar(__nccwpck_require__(54844));
-const config_1 = __nccwpck_require__(22973);
-let cachedToken = null;
-let tokenExpiresAt = 0;
-async function getAccessToken(clientId, clientSecret) {
-    const now = Date.now();
-    if (cachedToken && now < tokenExpiresAt - 30_000) {
-        return cachedToken;
-    }
-    const client = new http.HttpClient('tonic-ci-github-action');
-    const response = await client.postJson(config_1.TOKEN_URL, { clientId, clientSecret });
-    if (response.statusCode !== 200 || !response.result) {
-        throw new Error(`Token exchange failed (${response.statusCode})`);
-    }
-    cachedToken = response.result.token;
-    tokenExpiresAt = now + response.result.expiresIn * 1000;
-    return cachedToken;
+exports.buildBasicAuth = buildBasicAuth;
+function buildBasicAuth(clientId, clientSecret) {
+    return 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
 }
 
 
@@ -83528,38 +83480,94 @@ exports.getRunStatus = getRunStatus;
 exports.getRunReport = getRunReport;
 const http = __importStar(__nccwpck_require__(54844));
 const config_1 = __nccwpck_require__(22973);
-function makeClient(token) {
+const CI_BASE = `${config_1.API_BASE_URL}/v1`;
+function makeClient(auth) {
     return new http.HttpClient('tonic-ci-github-action', [], {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: auth },
     });
 }
-async function triggerRun(token, profile, buildContext) {
-    const client = makeClient(token);
-    const response = await client.postJson(`${config_1.API_BASE_URL}/ci/runs`, { profileId: profile, buildContext });
-    if (response.statusCode !== 201 && response.statusCode !== 200) {
+async function triggerRun(auth, runAddressId, buildContext) {
+    const client = makeClient(auth);
+    const pipeline = {};
+    if (buildContext.repository)
+        pipeline.repositoryName = buildContext.repository;
+    if (buildContext.workflow)
+        pipeline.workflowName = buildContext.workflow;
+    if (buildContext.buildNumber !== undefined)
+        pipeline.buildNumber = buildContext.buildNumber;
+    const body = Object.keys(pipeline).length > 0 ? { pipeline } : {};
+    const response = await client.postJson(`${CI_BASE}/run/${runAddressId}`, body);
+    if (!response.statusCode || response.statusCode !== 202) {
         throw new Error(`Failed to trigger run (${response.statusCode})`);
     }
-    return response.result;
+    return { runId: response.result.ciRunId };
 }
-async function cancelRun(token, runId) {
-    const client = makeClient(token);
-    await client.postJson(`${config_1.API_BASE_URL}/ci/runs/${runId}/cancel`, {});
+async function cancelRun(auth, runId) {
+    const client = makeClient(auth);
+    await client.postJson(`${CI_BASE}/run/${runId}/cancel`, {});
 }
-async function getRunStatus(token, runId) {
-    const client = makeClient(token);
-    const response = await client.getJson(`${config_1.API_BASE_URL}/ci/runs/${runId}`);
+async function getRunStatus(auth, runId) {
+    const client = makeClient(auth);
+    const response = await client.getJson(`${CI_BASE}/run/${runId}/status`);
     if (response.statusCode !== 200) {
         throw new Error(`Failed to get run status (${response.statusCode})`);
     }
-    return response.result;
-}
-async function getRunReport(token, runId) {
-    const client = makeClient(token);
-    const response = await client.getJson(`${config_1.API_BASE_URL}/ci/runs/${runId}/report`);
-    if (response.statusCode !== 200) {
-        throw new Error(`Failed to get run report (${response.statusCode})`);
+    const dto = response.result;
+    let status;
+    if (!dto.finished) {
+        status = 'RUNNING';
     }
-    return response.result;
+    else {
+        switch (dto.verdict) {
+            case 'PASS':
+                status = 'COMPLETE';
+                break;
+            case 'FAIL':
+                status = 'FAILED';
+                break;
+            case 'CANCELLED':
+                status = 'CANCELLED';
+                break;
+            default: status = 'ERROR';
+        }
+    }
+    return { runId, status };
+}
+async function getRunReport(auth, runId) {
+    const client = makeClient(auth);
+    const statusResponse = await client.getJson(`${CI_BASE}/run/${runId}/status`);
+    if (statusResponse.statusCode !== 200) {
+        throw new Error(`Failed to get run status for report (${statusResponse.statusCode})`);
+    }
+    const statusDto = statusResponse.result;
+    let reportUrl = '';
+    let junitXmlUrl = '';
+    try {
+        const reportsResponse = await client.getJson(`${CI_BASE}/run/${runId}/reports`);
+        const runs = reportsResponse.result?.runs ?? [];
+        if (runs.length > 0) {
+            reportUrl = runs[0].reports?.[0]?.url ?? '';
+            junitXmlUrl = runs[0].logs?.find(f => f.fileName.endsWith('.xml'))?.url ?? '';
+        }
+    }
+    catch {
+        // Report links unavailable — verdict still drives gate decision
+    }
+    const verdict = (statusDto.verdict ?? 'ERROR');
+    return {
+        verdict,
+        errorSource: statusDto.errorSource,
+        summary: {
+            testsRun: 0,
+            passed: 0,
+            failed: 0,
+            passRate: verdict === 'PASS' ? 100 : 0,
+            failedTests: [],
+        },
+        junitXmlUrl,
+        reportUrl,
+        tonicUrl: undefined,
+    };
 }
 
 
@@ -83571,9 +83579,8 @@ async function getRunReport(token, runId) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.TOKEN_URL = exports.API_BASE_URL = void 0;
-exports.API_BASE_URL = process.env.TONIC_API_BASE_URL;
-exports.TOKEN_URL = `${exports.API_BASE_URL}/v1.0/auth/ci/token`;
+exports.API_BASE_URL = void 0;
+exports.API_BASE_URL = 'https://ci.dev.tonicsuite.io';
 
 
 /***/ }),
@@ -83639,7 +83646,7 @@ function getInputs() {
     return {
         clientId: core.getInput('client-id', { required: true }),
         clientSecret: core.getInput('client-secret', { required: true }),
-        profile: core.getInput('profile', { required: true }),
+        runAddressId: core.getInput('run-address-id', { required: true }),
         mode,
         onError,
         timeoutMinutes: parseInt(core.getInput('timeout-minutes') || '30', 10),
@@ -83658,12 +83665,15 @@ function getBuildContext() {
     catch {
         // no git binary or no checkout before this step — feedback time will be unavailable
     }
+    const rawBuildNumber = parseInt(process.env.GITHUB_RUN_NUMBER ?? '', 10);
     return {
         repository: process.env.GITHUB_REPOSITORY,
         branch: process.env.GITHUB_REF_NAME,
         sha: process.env.GITHUB_SHA,
         prNumber: process.env.GITHUB_REF?.match(/refs\/pull\/(\d+)\//)?.[1],
         pipelineRunId: process.env.GITHUB_RUN_ID,
+        buildNumber: isNaN(rawBuildNumber) ? undefined : rawBuildNumber,
+        workflow: process.env.GITHUB_WORKFLOW,
         commitTimestamp,
     };
 }
@@ -83712,25 +83722,24 @@ async function uploadJunitArtifact(junitXmlUrl) {
 async function run() {
     const inputs = getInputs();
     const buildContext = getBuildContext();
-    core.info('Fetching Tonic access token…');
-    const token = await (0, auth_1.getAccessToken)(inputs.clientId, inputs.clientSecret);
-    core.info(`Triggering run for profile ${inputs.profile}…`);
-    const { runId } = await (0, client_1.triggerRun)(token, inputs.profile, buildContext);
+    const auth = (0, auth_1.buildBasicAuth)(inputs.clientId, inputs.clientSecret);
+    core.info(`Triggering run for address ${inputs.runAddressId}…`);
+    const { runId } = await (0, client_1.triggerRun)(auth, inputs.runAddressId, buildContext);
     core.info(`Run started — ID: ${runId}`);
     core.setOutput('run-id', runId);
     process.once('SIGTERM', async () => {
         core.info('Pipeline cancelled — cancelling Tonic run…');
-        await (0, client_1.cancelRun)(token, runId).catch(() => { });
+        await (0, client_1.cancelRun)(auth, runId).catch(() => { });
         process.exit(1);
     });
     core.info('Waiting for run to complete…');
-    const finalStatus = await (0, poller_1.pollUntilComplete)(token, runId, inputs.timeoutMinutes);
+    const finalStatus = await (0, poller_1.pollUntilComplete)(auth, runId, inputs.timeoutMinutes);
     if (finalStatus === 'CANCELLED') {
         core.setFailed(`Run ${runId} was cancelled.`);
         return;
     }
     core.info('Fetching run report…');
-    const report = await (0, client_1.getRunReport)(token, runId);
+    const report = await (0, client_1.getRunReport)(auth, runId);
     core.setOutput('verdict', report.verdict);
     core.setOutput('pass-rate', report.summary.passRate.toFixed(2));
     core.setOutput('report-url', report.reportUrl);
@@ -83763,6 +83772,10 @@ async function run() {
         else {
             core.warning(`${msg} Continuing because on-error is set to "continue".`);
         }
+        return;
+    }
+    if (report.verdict === 'CANCELLED') {
+        core.setFailed(`Run ${runId} was cancelled.`);
         return;
     }
     core.info('All tests passed.');
@@ -83824,11 +83837,11 @@ function jitter(ms) {
 function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
-async function pollUntilComplete(token, runId, timeoutMinutes) {
+async function pollUntilComplete(auth, runId, timeoutMinutes) {
     const deadline = Date.now() + timeoutMinutes * 60 * 1_000;
     let attempt = 0;
     while (true) {
-        const { status } = await (0, client_1.getRunStatus)(token, runId);
+        const { status } = await (0, client_1.getRunStatus)(auth, runId);
         core.info(`Run ${runId} — status: ${status}`);
         if (TERMINAL_STATES.includes(status)) {
             return status;

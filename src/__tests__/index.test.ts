@@ -3,6 +3,8 @@ process.env.GITHUB_REF_NAME = 'main';
 process.env.GITHUB_SHA = 'deadbeef1234';
 process.env.GITHUB_REF = 'refs/heads/main';
 process.env.GITHUB_RUN_ID = '987654321';
+process.env.GITHUB_RUN_NUMBER = '42';
+process.env.GITHUB_WORKFLOW = 'CI';
 
 jest.mock('child_process', () => ({
   execSync: jest.fn().mockReturnValue('2026-01-15T08:30:00+00:00\n'),
@@ -34,12 +36,12 @@ jest.mock('@actions/http-client', () => ({
     get: jest.fn().mockResolvedValue({
       readBody: jest.fn().mockResolvedValue('<xml/>'),
     }),
-    postJson: jest.fn().mockResolvedValue({ statusCode: 201, result: { runId: 'run-1' } }),
+    postJson: jest.fn().mockResolvedValue({ statusCode: 202, result: { runId: 'run-1' } }),
     getJson: jest.fn(),
   })),
 }));
 
-jest.mock('../auth', () => ({ getAccessToken: jest.fn().mockResolvedValue('token') }));
+jest.mock('../auth', () => ({ buildBasicAuth: jest.fn().mockReturnValue('Basic dG9rZW4=') }));
 jest.mock('../client', () => ({
   triggerRun: jest.fn().mockResolvedValue({ runId: 'run-1' }),
   getRunStatus: jest.fn(),
@@ -55,14 +57,14 @@ import { DefaultArtifactClient } from '@actions/artifact';
 import * as http from '@actions/http-client';
 
 describe('getBuildContext — env var reading', () => {
-  it('reads all five GitHub context variables', async () => {
+  it('reads all GitHub context variables including workflow', async () => {
     const { triggerRun } = await import('../client');
 
     (core.getInput as jest.Mock).mockImplementation((name: string) => {
       const map: Record<string, string> = {
         'client-id': 'cid',
         'client-secret': 'cs',
-        profile: 'prof-001',
+        'run-address-id': 'ra-001',
         mode: 'gate',
         'on-error': 'fail',
         'timeout-minutes': '1',
@@ -84,13 +86,15 @@ describe('getBuildContext — env var reading', () => {
 
     expect(triggerRun).toHaveBeenCalledWith(
       expect.any(String),
-      'prof-001',
+      'ra-001',
       {
         repository: 'cmdquality/my-app',
         branch: 'main',
         sha: 'deadbeef1234',
         prNumber: undefined,
         pipelineRunId: '987654321',
+        buildNumber: 42,
+        workflow: 'CI',
         commitTimestamp: '2026-01-15T08:30:00+00:00',
       }
     );
@@ -125,6 +129,125 @@ describe('uploadJunitArtifact', () => {
   });
 });
 
+const flushPromises = () => new Promise<void>(resolve => { setTimeout(resolve, 50); });
+
+describe('verdict: CANCELLED from poller — sets the job as failed', () => {
+  it('calls setFailed when pollUntilComplete resolves CANCELLED', async () => {
+    jest.resetModules();
+
+    jest.doMock('child_process', () => ({
+      execSync: jest.fn().mockReturnValue('2026-01-15T08:30:00+00:00\n'),
+    }));
+    jest.doMock('@actions/core', () => ({
+      getInput: jest.fn(),
+      setOutput: jest.fn(),
+      setFailed: jest.fn(),
+      info: jest.fn(),
+      warning: jest.fn(),
+      error: jest.fn(),
+      summary: {
+        addHeading: jest.fn().mockReturnThis(),
+        addTable: jest.fn().mockReturnThis(),
+        addLink: jest.fn().mockReturnThis(),
+        write: jest.fn().mockResolvedValue(undefined),
+      },
+    }));
+    jest.doMock('@actions/artifact', () => ({
+      DefaultArtifactClient: jest.fn().mockImplementation(() => ({ uploadArtifact: jest.fn().mockResolvedValue({}) })),
+    }));
+    jest.doMock('@actions/http-client', () => ({
+      HttpClient: jest.fn().mockImplementation(() => ({
+        get: jest.fn().mockResolvedValue({ readBody: jest.fn().mockResolvedValue('') }),
+      })),
+    }));
+    jest.doMock('../auth', () => ({ buildBasicAuth: jest.fn().mockReturnValue('Basic dG9r') }));
+    jest.doMock('../client', () => ({
+      triggerRun: jest.fn().mockResolvedValue({ runId: 'run-c1' }),
+      getRunReport: jest.fn(),
+      getRunStatus: jest.fn(),
+      cancelRun: jest.fn(),
+    }));
+    jest.doMock('../poller', () => ({ pollUntilComplete: jest.fn().mockResolvedValue('CANCELLED') }));
+
+    const freshCore = await import('@actions/core');
+    (freshCore.getInput as jest.Mock).mockImplementation((name: string) => {
+      const map: Record<string, string> = {
+        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra-1',
+        mode: 'gate', 'on-error': 'fail', 'timeout-minutes': '1',
+      };
+      return map[name] ?? '';
+    });
+
+    await import('../index');
+    await flushPromises();
+
+    expect(freshCore.setFailed).toHaveBeenCalledWith(expect.stringContaining('cancelled'));
+    const { getRunReport } = await import('../client');
+    expect(getRunReport).not.toHaveBeenCalled();
+  });
+});
+
+describe('verdict: CANCELLED from report — sets the job as failed', () => {
+  it('calls setFailed when the report returns verdict CANCELLED', async () => {
+    jest.resetModules();
+
+    jest.doMock('child_process', () => ({
+      execSync: jest.fn().mockReturnValue('2026-01-15T08:30:00+00:00\n'),
+    }));
+    jest.doMock('@actions/core', () => ({
+      getInput: jest.fn(),
+      setOutput: jest.fn(),
+      setFailed: jest.fn(),
+      info: jest.fn(),
+      warning: jest.fn(),
+      error: jest.fn(),
+      summary: {
+        addHeading: jest.fn().mockReturnThis(),
+        addTable: jest.fn().mockReturnThis(),
+        addLink: jest.fn().mockReturnThis(),
+        write: jest.fn().mockResolvedValue(undefined),
+      },
+    }));
+    jest.doMock('@actions/artifact', () => ({
+      DefaultArtifactClient: jest.fn().mockImplementation(() => ({ uploadArtifact: jest.fn().mockResolvedValue({}) })),
+    }));
+    jest.doMock('@actions/http-client', () => ({
+      HttpClient: jest.fn().mockImplementation(() => ({
+        get: jest.fn().mockResolvedValue({ readBody: jest.fn().mockResolvedValue('') }),
+      })),
+    }));
+    jest.doMock('../auth', () => ({ buildBasicAuth: jest.fn().mockReturnValue('Basic dG9r') }));
+    jest.doMock('../client', () => ({
+      triggerRun: jest.fn().mockResolvedValue({ runId: 'run-c2' }),
+      getRunReport: jest.fn().mockResolvedValue({
+        verdict: 'CANCELLED',
+        errorSource: null,
+        summary: { testsRun: 0, passed: 0, failed: 0, passRate: 0, failedTests: [] },
+        junitXmlUrl: '',
+        reportUrl: 'https://tonic/report',
+      }),
+      getRunStatus: jest.fn(),
+      cancelRun: jest.fn(),
+    }));
+    jest.doMock('../poller', () => ({ pollUntilComplete: jest.fn().mockResolvedValue('COMPLETE') }));
+
+    const freshCore = await import('@actions/core');
+    (freshCore.getInput as jest.Mock).mockImplementation((name: string) => {
+      const map: Record<string, string> = {
+        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra-1',
+        mode: 'gate', 'on-error': 'fail', 'timeout-minutes': '1',
+      };
+      return map[name] ?? '';
+    });
+
+    await import('../index');
+    await flushPromises();
+
+    expect(freshCore.setFailed).toHaveBeenCalledWith(expect.stringContaining('cancelled'));
+    expect(freshCore.info).not.toHaveBeenCalledWith('All tests passed.');
+  });
+});
+
 describe('getBuildContext — commitTimestamp fallback', () => {
   it('omits commitTimestamp when git is unavailable', async () => {
     jest.resetModules();
@@ -152,7 +275,7 @@ describe('getBuildContext — commitTimestamp fallback', () => {
     jest.doMock('@actions/http-client', () => ({
       HttpClient: jest.fn().mockImplementation(() => ({ get: jest.fn().mockResolvedValue({ readBody: jest.fn().mockResolvedValue('') }) })),
     }));
-    jest.doMock('../auth', () => ({ getAccessToken: jest.fn().mockResolvedValue('tok') }));
+    jest.doMock('../auth', () => ({ buildBasicAuth: jest.fn().mockReturnValue('Basic dG9r') }));
     const triggerNoGit = jest.fn().mockResolvedValue({ runId: 'r-nogit' });
     jest.doMock('../client', () => ({
       triggerRun: triggerNoGit,
@@ -171,7 +294,7 @@ describe('getBuildContext — commitTimestamp fallback', () => {
     const freshCore = await import('@actions/core');
     (freshCore.getInput as jest.Mock).mockImplementation((name: string) => {
       const map: Record<string, string> = {
-        'client-id': 'cid', 'client-secret': 'cs', profile: 'prof-001',
+        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra-001',
         mode: 'gate', 'on-error': 'fail', 'timeout-minutes': '1',
       };
       return map[name] ?? '';

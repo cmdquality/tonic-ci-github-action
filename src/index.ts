@@ -5,7 +5,7 @@ import * as path from 'path';
 import * as core from '@actions/core';
 import * as http from '@actions/http-client';
 import { DefaultArtifactClient } from '@actions/artifact';
-import { getAccessToken } from './auth';
+import { buildBasicAuth } from './auth';
 import { triggerRun, getRunReport, cancelRun } from './client';
 import { pollUntilComplete } from './poller';
 import { ActionInputs, BuildContext, Mode, OnError, RunReportResponse } from './types';
@@ -24,7 +24,7 @@ function getInputs(): ActionInputs {
   return {
     clientId: core.getInput('client-id', { required: true }),
     clientSecret: core.getInput('client-secret', { required: true }),
-    profile: core.getInput('profile', { required: true }),
+    runAddressId: core.getInput('run-address-id', { required: true }),
     mode,
     onError,
     timeoutMinutes: parseInt(core.getInput('timeout-minutes') || '30', 10),
@@ -43,12 +43,15 @@ function getBuildContext(): BuildContext {
     // no git binary or no checkout before this step — feedback time will be unavailable
   }
 
+  const rawBuildNumber = parseInt(process.env.GITHUB_RUN_NUMBER ?? '', 10);
   return {
     repository: process.env.GITHUB_REPOSITORY,
     branch: process.env.GITHUB_REF_NAME,
     sha: process.env.GITHUB_SHA,
     prNumber: process.env.GITHUB_REF?.match(/refs\/pull\/(\d+)\//)?.[1],
     pipelineRunId: process.env.GITHUB_RUN_ID,
+    buildNumber: isNaN(rawBuildNumber) ? undefined : rawBuildNumber,
+    workflow: process.env.GITHUB_WORKFLOW,
     commitTimestamp,
   };
 }
@@ -100,22 +103,21 @@ async function run(): Promise<void> {
   const inputs = getInputs();
   const buildContext = getBuildContext();
 
-  core.info('Fetching Tonic access token…');
-  const token = await getAccessToken(inputs.clientId, inputs.clientSecret);
+  const auth = buildBasicAuth(inputs.clientId, inputs.clientSecret);
 
-  core.info(`Triggering run for profile ${inputs.profile}…`);
-  const { runId } = await triggerRun(token, inputs.profile, buildContext);
+  core.info(`Triggering run for address ${inputs.runAddressId}…`);
+  const { runId } = await triggerRun(auth, inputs.runAddressId, buildContext);
   core.info(`Run started — ID: ${runId}`);
   core.setOutput('run-id', runId);
 
   process.once('SIGTERM', async () => {
     core.info('Pipeline cancelled — cancelling Tonic run…');
-    await cancelRun(token, runId).catch(() => {});
+    await cancelRun(auth, runId).catch(() => {});
     process.exit(1);
   });
 
   core.info('Waiting for run to complete…');
-  const finalStatus = await pollUntilComplete(token, runId, inputs.timeoutMinutes);
+  const finalStatus = await pollUntilComplete(auth, runId, inputs.timeoutMinutes);
 
   if (finalStatus === 'CANCELLED') {
     core.setFailed(`Run ${runId} was cancelled.`);
@@ -123,7 +125,7 @@ async function run(): Promise<void> {
   }
 
   core.info('Fetching run report…');
-  const report = await getRunReport(token, runId);
+  const report = await getRunReport(auth, runId);
 
   core.setOutput('verdict', report.verdict);
   core.setOutput('pass-rate', report.summary.passRate.toFixed(2));
@@ -161,6 +163,11 @@ async function run(): Promise<void> {
     } else {
       core.warning(`${msg} Continuing because on-error is set to "continue".`);
     }
+    return;
+  }
+
+  if (report.verdict === 'CANCELLED') {
+    core.setFailed(`Run ${runId} was cancelled.`);
     return;
   }
 
