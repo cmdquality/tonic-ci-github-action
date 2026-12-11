@@ -5,14 +5,11 @@ jest.mock('@actions/http-client');
 
 const MockHttpClient = http.HttpClient as jest.MockedClass<typeof http.HttpClient>;
 
-const TOKEN = 'bearer-tok';
+const AUTH = 'Basic Y2xpX2FiYzEyMzpzZWNfeHl6NDU2';
 const CI_RUN_ID = 'cirun_abc123';
 const BUILD_CONTEXT = {
   repository: 'cmdquality/my-app',
-  branch: 'main',
-  sha: 'deadbeef',
-  prNumber: undefined,
-  pipelineRunId: '987654',
+  workflow: 'CI',
   buildNumber: 42,
 };
 
@@ -25,24 +22,36 @@ beforeEach(() => {
 });
 
 describe('triggerRun', () => {
-  it('POSTs runAddressId to pipeline-test-runs and returns ciRunId as runId', async () => {
+  it('POSTs to /v1/run/{runAddressId} with pipeline body and returns ciRunId as runId', async () => {
     const postJson = jest.fn().mockResolvedValue(mockJson(202, { ciRunId: CI_RUN_ID }));
     MockHttpClient.mockImplementation(() => ({ postJson } as unknown as http.HttpClient));
 
-    const result = await triggerRun(TOKEN, 'prof-001', BUILD_CONTEXT);
+    const result = await triggerRun(AUTH, 'ra-001', BUILD_CONTEXT);
 
     expect(postJson).toHaveBeenCalledWith(
-      expect.stringContaining('/ci/pipeline-test-runs'),
-      { runAddressId: 'prof-001', buildNumber: 42 }
+      expect.stringContaining('/v1/run/ra-001'),
+      { pipeline: { repositoryName: 'cmdquality/my-app', workflowName: 'CI', buildNumber: 42 } }
     );
     expect(result.runId).toBe(CI_RUN_ID);
   });
 
-  it('throws when status is not 2xx', async () => {
+  it('throws when status is not 202', async () => {
     const postJson = jest.fn().mockResolvedValue(mockJson(403, null));
     MockHttpClient.mockImplementation(() => ({ postJson } as unknown as http.HttpClient));
 
-    await expect(triggerRun(TOKEN, 'prof-001', BUILD_CONTEXT)).rejects.toThrow('403');
+    await expect(triggerRun(AUTH, 'ra-001', BUILD_CONTEXT)).rejects.toThrow('403');
+  });
+
+  it('omits pipeline fields that are undefined', async () => {
+    const postJson = jest.fn().mockResolvedValue(mockJson(202, { ciRunId: CI_RUN_ID }));
+    MockHttpClient.mockImplementation(() => ({ postJson } as unknown as http.HttpClient));
+
+    await triggerRun(AUTH, 'ra-001', { buildNumber: 7 });
+
+    expect(postJson).toHaveBeenCalledWith(
+      expect.any(String),
+      { pipeline: { buildNumber: 7 } }
+    );
   });
 });
 
@@ -51,10 +60,10 @@ describe('getRunStatus', () => {
     const getJson = jest.fn().mockResolvedValue(mockJson(200, { finished: false, verdict: null }));
     MockHttpClient.mockImplementation(() => ({ getJson } as unknown as http.HttpClient));
 
-    const result = await getRunStatus(TOKEN, CI_RUN_ID);
+    const result = await getRunStatus(AUTH, CI_RUN_ID);
 
     expect(getJson).toHaveBeenCalledWith(
-      expect.stringContaining(`/ci/pipeline-test-runs/${CI_RUN_ID}/status`)
+      expect.stringContaining(`/v1/run/${CI_RUN_ID}/status`)
     );
     expect(result.status).toBe('RUNNING');
   });
@@ -63,7 +72,7 @@ describe('getRunStatus', () => {
     const getJson = jest.fn().mockResolvedValue(mockJson(200, { finished: true, verdict: 'PASS' }));
     MockHttpClient.mockImplementation(() => ({ getJson } as unknown as http.HttpClient));
 
-    const result = await getRunStatus(TOKEN, CI_RUN_ID);
+    const result = await getRunStatus(AUTH, CI_RUN_ID);
     expect(result.status).toBe('COMPLETE');
   });
 
@@ -71,7 +80,7 @@ describe('getRunStatus', () => {
     const getJson = jest.fn().mockResolvedValue(mockJson(200, { finished: true, verdict: 'FAIL' }));
     MockHttpClient.mockImplementation(() => ({ getJson } as unknown as http.HttpClient));
 
-    const result = await getRunStatus(TOKEN, CI_RUN_ID);
+    const result = await getRunStatus(AUTH, CI_RUN_ID);
     expect(result.status).toBe('FAILED');
   });
 
@@ -79,7 +88,7 @@ describe('getRunStatus', () => {
     const getJson = jest.fn().mockResolvedValue(mockJson(200, { finished: true, verdict: 'CANCELLED' }));
     MockHttpClient.mockImplementation(() => ({ getJson } as unknown as http.HttpClient));
 
-    const result = await getRunStatus(TOKEN, CI_RUN_ID);
+    const result = await getRunStatus(AUTH, CI_RUN_ID);
     expect(result.status).toBe('CANCELLED');
   });
 
@@ -87,7 +96,7 @@ describe('getRunStatus', () => {
     const getJson = jest.fn().mockResolvedValue(mockJson(200, { finished: true, verdict: 'ERROR' }));
     MockHttpClient.mockImplementation(() => ({ getJson } as unknown as http.HttpClient));
 
-    const result = await getRunStatus(TOKEN, CI_RUN_ID);
+    const result = await getRunStatus(AUTH, CI_RUN_ID);
     expect(result.status).toBe('ERROR');
   });
 
@@ -95,7 +104,7 @@ describe('getRunStatus', () => {
     const getJson = jest.fn().mockResolvedValue(mockJson(404, null));
     MockHttpClient.mockImplementation(() => ({ getJson } as unknown as http.HttpClient));
 
-    await expect(getRunStatus(TOKEN, CI_RUN_ID)).rejects.toThrow('404');
+    await expect(getRunStatus(AUTH, CI_RUN_ID)).rejects.toThrow('404');
   });
 });
 
@@ -108,13 +117,13 @@ describe('getRunReport', () => {
       }));
     MockHttpClient.mockImplementation(() => ({ getJson } as unknown as http.HttpClient));
 
-    const result = await getRunReport(TOKEN, CI_RUN_ID);
+    const result = await getRunReport(AUTH, CI_RUN_ID);
 
     expect(getJson).toHaveBeenNthCalledWith(1,
-      expect.stringContaining(`/ci/pipeline-test-runs/${CI_RUN_ID}/status`)
+      expect.stringContaining(`/v1/run/${CI_RUN_ID}/status`)
     );
     expect(getJson).toHaveBeenNthCalledWith(2,
-      expect.stringContaining(`/ci/pipeline-test-runs/${CI_RUN_ID}/reports`)
+      expect.stringContaining(`/v1/run/${CI_RUN_ID}/reports`)
     );
     expect(result.verdict).toBe('PASS');
     expect(result.reportUrl).toBe('https://s3/report.html');
@@ -132,7 +141,7 @@ describe('getRunReport', () => {
       }));
     MockHttpClient.mockImplementation(() => ({ getJson } as unknown as http.HttpClient));
 
-    const result = await getRunReport(TOKEN, CI_RUN_ID);
+    const result = await getRunReport(AUTH, CI_RUN_ID);
     expect(result.junitXmlUrl).toBe('https://s3/junit.xml');
     expect(result.summary.passRate).toBe(0);
   });
@@ -143,7 +152,7 @@ describe('getRunReport', () => {
       .mockRejectedValueOnce(new Error('S3 unavailable'));
     MockHttpClient.mockImplementation(() => ({ getJson } as unknown as http.HttpClient));
 
-    const result = await getRunReport(TOKEN, CI_RUN_ID);
+    const result = await getRunReport(AUTH, CI_RUN_ID);
     expect(result.verdict).toBe('ERROR');
     expect(result.errorSource).toBe('PLATFORM');
     expect(result.reportUrl).toBe('');
@@ -153,19 +162,19 @@ describe('getRunReport', () => {
     const getJson = jest.fn().mockResolvedValue(mockJson(500, null));
     MockHttpClient.mockImplementation(() => ({ getJson } as unknown as http.HttpClient));
 
-    await expect(getRunReport(TOKEN, CI_RUN_ID)).rejects.toThrow('500');
+    await expect(getRunReport(AUTH, CI_RUN_ID)).rejects.toThrow('500');
   });
 });
 
 describe('cancelRun', () => {
-  it('POSTs to the pipeline-test-runs cancel endpoint', async () => {
+  it('POSTs to /v1/run/{runId}/cancel', async () => {
     const postJson = jest.fn().mockResolvedValue(mockJson(202, {}));
     MockHttpClient.mockImplementation(() => ({ postJson } as unknown as http.HttpClient));
 
-    await cancelRun(TOKEN, CI_RUN_ID);
+    await cancelRun(AUTH, CI_RUN_ID);
 
     expect(postJson).toHaveBeenCalledWith(
-      expect.stringContaining(`/ci/pipeline-test-runs/${CI_RUN_ID}/cancel`),
+      expect.stringContaining(`/v1/run/${CI_RUN_ID}/cancel`),
       {}
     );
   });
@@ -174,6 +183,6 @@ describe('cancelRun', () => {
     const postJson = jest.fn().mockResolvedValue(mockJson(404, null));
     MockHttpClient.mockImplementation(() => ({ postJson } as unknown as http.HttpClient));
 
-    await expect(cancelRun(TOKEN, CI_RUN_ID)).resolves.not.toThrow();
+    await expect(cancelRun(AUTH, CI_RUN_ID)).resolves.not.toThrow();
   });
 });

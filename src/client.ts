@@ -2,42 +2,48 @@ import * as http from '@actions/http-client';
 import { API_BASE_URL } from './config';
 import { BuildContext, TriggerRunResponse, RunStatusResponse, RunReportResponse } from './types';
 
-const CI_BASE = `${API_BASE_URL}/v1.0/ci`;
+const CI_BASE = `${API_BASE_URL}/v1`;
 
-function makeClient(token: string): http.HttpClient {
+function makeClient(auth: string): http.HttpClient {
   return new http.HttpClient('tonic-ci-github-action', [], {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: auth },
   });
 }
 
 export async function triggerRun(
-  token: string,
-  profile: string,
+  auth: string,
+  runAddressId: string,
   buildContext: BuildContext
 ): Promise<TriggerRunResponse> {
-  const client = makeClient(token);
+  const client = makeClient(auth);
+  const pipeline: Record<string, unknown> = {};
+  if (buildContext.repository) pipeline.repositoryName = buildContext.repository;
+  if (buildContext.workflow) pipeline.workflowName = buildContext.workflow;
+  if (buildContext.buildNumber !== undefined) pipeline.buildNumber = buildContext.buildNumber;
+
+  const body = Object.keys(pipeline).length > 0 ? { pipeline } : {};
   const response = await client.postJson<{ ciRunId: string }>(
-    `${CI_BASE}/pipeline-test-runs`,
-    { runAddressId: profile, buildNumber: buildContext.buildNumber }
+    `${CI_BASE}/run/${runAddressId}`,
+    body
   );
-  if (!response.statusCode || response.statusCode < 200 || response.statusCode >= 300) {
+  if (!response.statusCode || response.statusCode !== 202) {
     throw new Error(`Failed to trigger run (${response.statusCode})`);
   }
   return { runId: response.result!.ciRunId };
 }
 
-export async function cancelRun(token: string, runId: string): Promise<void> {
-  const client = makeClient(token);
-  await client.postJson(`${CI_BASE}/pipeline-test-runs/${runId}/cancel`, {});
+export async function cancelRun(auth: string, runId: string): Promise<void> {
+  const client = makeClient(auth);
+  await client.postJson(`${CI_BASE}/run/${runId}/cancel`, {});
 }
 
 export async function getRunStatus(
-  token: string,
+  auth: string,
   runId: string
 ): Promise<RunStatusResponse> {
-  const client = makeClient(token);
+  const client = makeClient(auth);
   const response = await client.getJson<{ finished: boolean; verdict: string | null }>(
-    `${CI_BASE}/pipeline-test-runs/${runId}/status`
+    `${CI_BASE}/run/${runId}/status`
   );
   if (response.statusCode !== 200) {
     throw new Error(`Failed to get run status (${response.statusCode})`);
@@ -58,13 +64,13 @@ export async function getRunStatus(
 }
 
 export async function getRunReport(
-  token: string,
+  auth: string,
   runId: string
 ): Promise<RunReportResponse> {
-  const client = makeClient(token);
+  const client = makeClient(auth);
 
   const statusResponse = await client.getJson<{ verdict: string | null; errorSource: string | null }>(
-    `${CI_BASE}/pipeline-test-runs/${runId}/status`
+    `${CI_BASE}/run/${runId}/status`
   );
   if (statusResponse.statusCode !== 200) {
     throw new Error(`Failed to get run status for report (${statusResponse.statusCode})`);
@@ -79,7 +85,7 @@ export async function getRunReport(
         reports: Array<{ fileName: string; url: string }>;
         logs: Array<{ fileName: string; url: string }>;
       }>;
-    }>(`${CI_BASE}/pipeline-test-runs/${runId}/reports`);
+    }>(`${CI_BASE}/run/${runId}/reports`);
 
     const runs = reportsResponse.result?.runs ?? [];
     if (runs.length > 0) {

@@ -12,8 +12,8 @@ inputs:
   client-secret:
     description: 'Tonic pipeline credential client secret. Store as a GitHub Secret (TONIC_CLIENT_SECRET).'
     required: true
-  profile:
-    description: 'The Tonic pipeline profile ID that defines which test suites to run.'
+  run-address-id:
+    description: 'The Tonic run address ID (`ra_…`) that identifies which script or test suite to run. Save as a GitHub Actions variable (TONIC_RUN_ADDRESS_ID).'
     required: true
   mode:
     description: 'gate — a FAIL verdict fails the job and blocks the release. report-only — the job always succeeds; verdict is reported in outputs only.'
