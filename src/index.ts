@@ -99,6 +99,41 @@ async function uploadJunitArtifact(junitXmlUrl: string): Promise<void> {
   }
 }
 
+async function generateFallbackJunit(report: RunReportResponse): Promise<void> {
+  try {
+    const esc = (s: string) =>
+      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const { testsRun, passed, failed, failedTests } = report.summary;
+    const verdict = report.verdict;
+    const testcaseXml = failedTests.map(t => {
+      const name = esc(`${t.suiteName ? `${t.suiteName} > ` : ''}${t.name}`);
+      const cls  = esc(t.suiteName || 'tonic');
+      const msg  = esc(t.message || 'Test failed');
+      return `    <testcase name="${name}" classname="${cls}" time="0"><failure message="${msg}"/></testcase>`;
+    });
+    // When the run errored before tests ran, record it as a single error testcase.
+    if (verdict === 'ERROR' && testsRun === 0) {
+      const src = report.errorSource ? ` (source: ${esc(report.errorSource)})` : '';
+      testcaseXml.push(`    <testcase name="Tonic run" classname="tonic" time="0"><error message="Run ended with ERROR${src}"/></testcase>`);
+    }
+    const xml = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      `<testsuites name="Tonic Suite" tests="${testsRun || testcaseXml.length}" failures="${failed}" errors="${verdict === 'ERROR' ? 1 : 0}" time="0">`,
+      `  <testsuite name="Tonic Suite" tests="${testsRun || testcaseXml.length}" failures="${failed}" errors="${verdict === 'ERROR' ? 1 : 0}" skipped="0" time="0">`,
+      ...testcaseXml,
+      `  </testsuite>`,
+      `</testsuites>`,
+    ].join('\n');
+    const tmpFile = path.join(os.tmpdir(), 'tonic-junit-report.xml');
+    fs.writeFileSync(tmpFile, xml, 'utf8');
+    const artifactClient = new DefaultArtifactClient();
+    await artifactClient.uploadArtifact('tonic-junit-report', [tmpFile], os.tmpdir());
+    core.info('JUnit report generated from run summary and uploaded as workflow artifact.');
+  } catch (err) {
+    core.warning(`Failed to generate JUnit artifact: ${(err as Error).message}`);
+  }
+}
+
 async function run(): Promise<void> {
   const inputs = getInputs();
   const buildContext = getBuildContext();
@@ -139,6 +174,8 @@ async function run(): Promise<void> {
   await writeSummary(report);
   if (report.junitXmlUrl) {
     await uploadJunitArtifact(report.junitXmlUrl);
+  } else {
+    await generateFallbackJunit(report);
   }
 
   if (report.verdict === 'FAIL') {
