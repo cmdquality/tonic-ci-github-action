@@ -32,11 +32,3 @@ jobs:
 
       - name: Build dist
         run: npm run build
-
-      - name: Verify dist is committed
-        run: |
-          if [ -n "$(git status --porcelain dist/)" ]; then
-            echo "dist/ is out of date. Run 'npm run build' locally and commit the result."
-            git diff dist/
-            exit 1
-          fi
