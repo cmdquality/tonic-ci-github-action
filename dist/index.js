@@ -83738,7 +83738,7 @@ async function uploadJunitArtifact(junitXmlUrl) {
 async function generateFallbackJunit(report) {
     try {
         const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-        const { testsRun, passed, failed, failedTests } = report.summary;
+        const { testsRun, failed, failedTests } = report.summary;
         const verdict = report.verdict;
         const testcaseXml = failedTests.map(t => {
             const name = esc(`${t.suiteName ? `${t.suiteName} > ` : ''}${t.name}`);

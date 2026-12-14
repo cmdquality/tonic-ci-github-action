@@ -115,7 +115,7 @@ async function generateFallbackJunit(report: RunReportResponse): Promise<void> {
   try {
     const esc = (s: string) =>
       s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    const { testsRun, passed, failed, failedTests } = report.summary;
+    const { testsRun, failed, failedTests } = report.summary;
     const verdict = report.verdict;
     const testcaseXml = failedTests.map(t => {
       const name = esc(`${t.suiteName ? `${t.suiteName} > ` : ''}${t.name}`);

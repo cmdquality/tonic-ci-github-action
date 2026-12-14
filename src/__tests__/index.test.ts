@@ -57,7 +57,7 @@ import { DefaultArtifactClient } from '@actions/artifact';
 import * as http from '@actions/http-client';
 
 describe('getBuildContext — env var reading', () => {
-  it('reads all GitHub context variables including workflow', async () => {
+  it('omits branch by default (include-branch not set)', async () => {
     const { triggerRun } = await import('../client');
 
     (core.getInput as jest.Mock).mockImplementation((name: string) => {
@@ -89,14 +89,79 @@ describe('getBuildContext — env var reading', () => {
       'ra-001',
       {
         repository: 'cmdquality/my-app',
-        branch: 'main',
+        branch: undefined,
         sha: 'deadbeef1234',
         prNumber: undefined,
         pipelineRunId: '987654321',
         buildNumber: 42,
         workflow: 'CI',
         commitTimestamp: '2026-01-15T08:30:00+00:00',
+        triggerType: undefined,
       }
+    );
+  });
+
+  it('includes branch when include-branch is "true"', async () => {
+    jest.resetModules();
+
+    jest.doMock('child_process', () => ({
+      execSync: jest.fn().mockReturnValue('2026-01-15T08:30:00+00:00\n'),
+    }));
+    jest.doMock('@actions/core', () => ({
+      getInput: jest.fn(),
+      setOutput: jest.fn(),
+      setFailed: jest.fn(),
+      info: jest.fn(),
+      warning: jest.fn(),
+      error: jest.fn(),
+      summary: {
+        addHeading: jest.fn().mockReturnThis(),
+        addTable: jest.fn().mockReturnThis(),
+        addLink: jest.fn().mockReturnThis(),
+        write: jest.fn().mockResolvedValue(undefined),
+      },
+    }));
+    jest.doMock('@actions/artifact', () => ({
+      DefaultArtifactClient: jest.fn().mockImplementation(() => ({ uploadArtifact: jest.fn().mockResolvedValue({}) })),
+    }));
+    jest.doMock('@actions/http-client', () => ({
+      HttpClient: jest.fn().mockImplementation(() => ({
+        get: jest.fn().mockResolvedValue({ readBody: jest.fn().mockResolvedValue('') }),
+      })),
+    }));
+    jest.doMock('../auth', () => ({ buildBasicAuth: jest.fn().mockReturnValue('Basic dG9r') }));
+    const mockTriggerRun = jest.fn().mockResolvedValue({ runId: 'run-b1' });
+    jest.doMock('../client', () => ({
+      triggerRun: mockTriggerRun,
+      getRunReport: jest.fn().mockResolvedValue({
+        verdict: 'PASS',
+        errorSource: null,
+        summary: { testsRun: 1, passed: 1, failed: 0, passRate: 100, failedTests: [] },
+        junitXmlUrl: null,
+        reportUrl: 'https://tonic/report',
+        tonicUrl: null,
+      }),
+      getRunStatus: jest.fn(),
+      cancelRun: jest.fn(),
+    }));
+    jest.doMock('../poller', () => ({ pollUntilComplete: jest.fn().mockResolvedValue('COMPLETE') }));
+
+    const freshCore = await import('@actions/core');
+    (freshCore.getInput as jest.Mock).mockImplementation((name: string) => {
+      const map: Record<string, string> = {
+        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra-001',
+        mode: 'gate', 'on-error': 'fail', 'timeout-minutes': '1',
+        'include-branch': 'true',
+      };
+      return map[name] ?? '';
+    });
+
+    await import('../index');
+
+    expect(mockTriggerRun).toHaveBeenCalledWith(
+      expect.any(String),
+      'ra-001',
+      expect.objectContaining({ branch: 'main' })
     );
   });
 });
