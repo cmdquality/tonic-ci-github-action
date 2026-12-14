@@ -27,6 +27,13 @@ inputs:
     description: 'Maximum minutes to wait for a run to complete before marking it as ERROR.'
     required: false
     default: '30'
+  trigger:
+    description: 'Override the detected trigger type. Set to "post-deployment" to count this run in the deploy-frequency metric (BRS Q8). When omitted, the trigger is auto-detected from the GitHub event that caused this workflow run (deployment / deployment_status events are automatically classified as "post-deployment").'
+    required: false
+  include-branch:
+    description: 'Set to "true" to include the branch name in run telemetry. Disabled by default — branch names may contain sensitive information (ticket IDs, feature names).'
+    required: false
+    default: 'false'
 
 outputs:
   run-id:
