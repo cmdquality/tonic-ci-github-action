@@ -20,6 +20,9 @@ export async function triggerRun(
   if (buildContext.repository) pipeline.repositoryName = buildContext.repository;
   if (buildContext.workflow) pipeline.workflowName = buildContext.workflow;
   if (buildContext.buildNumber !== undefined) pipeline.buildNumber = buildContext.buildNumber;
+  if (buildContext.branch) pipeline.branch = buildContext.branch;
+  if (buildContext.commitTimestamp) pipeline.commitTimestamp = buildContext.commitTimestamp;
+  if (buildContext.triggerType) pipeline.triggerType = buildContext.triggerType;
 
   const body = Object.keys(pipeline).length > 0 ? { pipeline } : {};
   const response = await client.postJson<{ ciRunId: string }>(

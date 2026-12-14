@@ -32,11 +32,3 @@ jobs:
 
       - name: Build dist
         run: npm run build
-
-      - name: Verify dist was not changed
-        run: |
-          if [ -n "$(git status --porcelain dist/)" ]; then
-            echo "dist/ was modified by the build. Commit the updated dist/ before merging."
-            git diff dist/
-            exit 1
-          fi

@@ -13,6 +13,8 @@ export interface BuildContext {
   workflow?: string;
   /** ISO 8601 commit author timestamp — present only when actions/checkout precedes this step. */
   commitTimestamp?: string;
+  /** The event that triggered this run (e.g. "post-deployment", "push"). Used for BRS Q8 deploy-frequency metrics. */
+  triggerType?: string;
 }
 
 export interface ActionInputs {

@@ -10,6 +10,8 @@ import { triggerRun, getRunReport, cancelRun } from './client';
 import { pollUntilComplete } from './poller';
 import { ActionInputs, BuildContext, Mode, OnError, RunReportResponse } from './types';
 
+const POST_DEPLOY_EVENTS = new Set(['deployment', 'deployment_status']);
+
 function getInputs(): ActionInputs {
   const mode = (core.getInput('mode') || 'gate') as Mode;
   const onError = (core.getInput('on-error') || 'fail') as OnError;
@@ -43,16 +45,26 @@ function getBuildContext(): BuildContext {
     // no git binary or no checkout before this step — feedback time will be unavailable
   }
 
+  // BRS Q8: detect trigger type for deploy-frequency metrics.
+  // The 'trigger' input overrides auto-detection from GITHUB_EVENT_NAME.
+  const triggerOverride = core.getInput('trigger') || undefined;
+  const detectedTrigger = POST_DEPLOY_EVENTS.has(process.env.GITHUB_EVENT_NAME ?? '')
+    ? 'post-deployment'
+    : undefined;
+  const triggerType = triggerOverride ?? detectedTrigger;
+
+  const includeBranch = core.getInput('include-branch') === 'true';
   const rawBuildNumber = parseInt(process.env.GITHUB_RUN_NUMBER ?? '', 10);
   return {
     repository: process.env.GITHUB_REPOSITORY,
-    branch: process.env.GITHUB_REF_NAME,
+    branch: includeBranch ? process.env.GITHUB_REF_NAME : undefined,
     sha: process.env.GITHUB_SHA,
     prNumber: process.env.GITHUB_REF?.match(/refs\/pull\/(\d+)\//)?.[1],
     pipelineRunId: process.env.GITHUB_RUN_ID,
     buildNumber: isNaN(rawBuildNumber) ? undefined : rawBuildNumber,
     workflow: process.env.GITHUB_WORKFLOW,
     commitTimestamp,
+    triggerType,
   };
 }
 
@@ -103,7 +115,7 @@ async function generateFallbackJunit(report: RunReportResponse): Promise<void> {
   try {
     const esc = (s: string) =>
       s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    const { testsRun, passed, failed, failedTests } = report.summary;
+    const { testsRun, failed, failedTests } = report.summary;
     const verdict = report.verdict;
     const testcaseXml = failedTests.map(t => {
       const name = esc(`${t.suiteName ? `${t.suiteName} > ` : ''}${t.name}`);
