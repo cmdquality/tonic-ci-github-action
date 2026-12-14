@@ -11,6 +11,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Need push access so the auto-commit step can write back to the branch.
+          # On PRs from forks this token won't have write access, so the step is
+          # skipped there (the dist is rebuilt on merge to main instead).
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -33,10 +38,19 @@ jobs:
       - name: Build dist
         run: npm run build
 
-      - name: Verify dist was not changed
+      - name: Commit rebuilt dist
+        # Rebuilds on the CI runner (Linux, Node 24) are authoritative.
+        # If the committed dist differs (e.g. built on Windows), auto-commit
+        # the correct version so the branch stays green without manual steps.
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
         run: |
           if [ -n "$(git status --porcelain dist/)" ]; then
-            echo "dist/ was modified by the build. Commit the updated dist/ before merging."
-            git diff dist/
-            exit 1
+            git config user.name  "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add dist/
+            git commit -m "chore(dist): rebuild on Linux Node 24 [skip ci]"
+            git push
+            echo "dist/ was out of date — rebuilt and pushed."
+          else
+            echo "dist/ is already up to date."
           fi
