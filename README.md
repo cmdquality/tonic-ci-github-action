@@ -29,12 +29,12 @@ Trigger a [Tonic Suite](https://tonicsuite.io) automated test run directly from 
 
 ## Prerequisites
 
-> **Role requirement:** Only a **Division Admin** can create pipeline credentials in Tonic Suite. If you do not have that role, ask your Division Admin to complete steps 1–3.
+> **Role requirement:** Only a **Division Admin** can create credentials and run addresses in Tonic Suite. If you do not have that role, ask your Division Admin to complete steps 1–3.
 
-1. In Tonic Suite, open your division and go to **CI/CD → Credentials**
+1. In Tonic Suite, open your division and go to **Build Access → Credentials**
 2. Click **New credential**, follow the wizard, and copy the **client ID** and **client secret**
 3. Add them to your GitHub repository as secrets named `TONIC_CLIENT_ID` and `TONIC_CLIENT_SECRET`
-4. Go to **CI/CD → Run Addresses**, create a run address for the script or test suite you want to trigger, and copy its **run address ID** (`ra_…`)
+4. Go to **Build Access → Run Addresses**, create a run address for the script or test suite you want to trigger, and copy its **run address ID** (`ra_…`)
 
 > **Feedback time metrics:** The usage dashboard tracks time from commit to test results. To enable this, add `actions/checkout@v4` as a step _before_ this action — without a checkout the feedback-time metric shows as N/A.
 
@@ -234,7 +234,7 @@ on:
 ## Key Concepts
 
 **Run address (`run-address-id`)**
-A run address is a saved target in Tonic Suite that points to a specific script or test suite in a specific environment. Create and manage run addresses under **CI/CD → Run Addresses** in the Tonic Suite web app, then reference a run address by its ID (`ra_…`) here. The credential authenticates the request; the run address tells Tonic Suite what to execute.
+A run address is a saved target in Tonic Suite that points to a specific script or test suite in a specific environment. Create and manage run addresses under **Build Access → Run Addresses** in the Tonic Suite web app, then reference a run address by its ID (`ra_…`) here. The credential authenticates the request; the run address tells Tonic Suite what to execute.
 
 **Quality gate (`mode: gate`)**
 When `mode` is `gate`, a `FAIL` verdict fails the job and blocks the pipeline — preventing a broken release from going out. This is the default and recommended setting for production pipelines. Use `mode: report-only` to surface test results without blocking the job.
@@ -281,7 +281,7 @@ All four must pass before opening a pull request. CI runs the same checks on eve
 
 - Never put credentials directly in your workflow YAML — always use [GitHub Secrets](https://docs.github.com/en/actions/security-guides/using-secrets-in-github-actions)
 - Each pipeline credential in Tonic Suite can be scoped to specific projects and scripts, limiting what it can trigger
-- Revoke a credential at any time from **CI/CD → Credentials** in Tonic Suite — revoked credentials are rejected immediately
+- Revoke a credential at any time from **Build Access → Credentials** in Tonic Suite — revoked credentials are rejected immediately
 - Branch names are excluded from telemetry by default to avoid exposing internal naming conventions
 
 ---
