@@ -16,6 +16,10 @@ Trigger a [Tonic Suite](https://tonicsuite.io) automated test run directly from 
 - [Outputs](#outputs)
 - [Verdict Behaviour](#verdict-behaviour)
 - [Usage Examples](#usage-examples)
+  - [Full workflow with outputs](#full-workflow-with-outputs)
+  - [Post-deployment pipeline](#post-deployment-pipeline-deploy-frequency-metric)
+  - [Report-only mode](#report-only-mode-non-blocking)
+  - [Manual trigger](#manual-trigger-workflow_dispatch)
 - [Key Concepts](#key-concepts)
 - [Configuration & Testing](#configuration--testing)
 - [Contributing](#contributing)
@@ -77,7 +81,7 @@ jobs:
 | `run-id` | The Tonic run ID — use this to find the run in the Tonic Suite UI. |
 | `verdict` | `PASS`, `FAIL`, or `ERROR`. |
 | `pass-rate` | Percentage of tests that passed, e.g. `"87.50"`. |
-| `report-url` | Time-limited download URL for the JUnit XML report (valid for 15 minutes after the run completes). |
+| `report-url` | Pre-signed download URL for the JUnit XML report. **Expires 15 minutes** after the run completes — download immediately in the same job. Use `tonic-url` if you need a permanent link. |
 | `tonic-url` | Permanent link to the full run report in the Tonic Suite UI (login required). |
 
 ---
@@ -132,8 +136,12 @@ jobs:
 
       - name: Download JUnit report
         if: always()
+        # report-url is a pre-signed URL valid for 15 minutes after the run completes.
+        # Download it in the same job, immediately after this action, to avoid expiry.
         run: curl -o tonic-report.xml "${{ steps.tonic.outputs.report-url }}"
 ```
+
+> **Note:** `report-url` expires **15 minutes** after the run completes. Always download the report in the same job, in a step immediately following this action. If you need the report in a later job or workflow, use `tonic-url` instead — that is a permanent link to the run in the Tonic Suite UI (login required).
 
 ### Post-deployment pipeline (deploy-frequency metric)
 
@@ -176,6 +184,49 @@ Useful when first integrating Tonic Suite or running alongside a release review 
           client-secret: ${{ secrets.TONIC_CLIENT_SECRET }}
           run-address-id: ${{ vars.TONIC_RUN_ADDRESS_ID }}
           mode: report-only
+```
+
+### Manual trigger (`workflow_dispatch`)
+
+Lets you run tests on demand from the GitHub Actions UI or the GitHub API — useful for ad-hoc checks, release sign-offs, or smoke tests triggered by a team member without a code push:
+
+```yaml
+name: Manual Tonic test run
+
+on:
+  workflow_dispatch:
+
+jobs:
+  tonic-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Tonic Suite tests
+        id: tonic
+        uses: cmdquality/tonic-ci-github-action@v1
+        with:
+          client-id: ${{ secrets.TONIC_CLIENT_ID }}
+          client-secret: ${{ secrets.TONIC_CLIENT_SECRET }}
+          run-address-id: ${{ vars.TONIC_RUN_ADDRESS_ID }}
+
+      - name: Show results
+        if: always()
+        run: |
+          echo "Verdict   — ${{ steps.tonic.outputs.verdict }}"
+          echo "Pass rate — ${{ steps.tonic.outputs.pass-rate }}%"
+          echo "Report    — ${{ steps.tonic.outputs.tonic-url }}"
+```
+
+> To trigger from the UI: go to **Actions → Manual Tonic test run → Run workflow**. To trigger via the API, use the [`workflow_dispatch` event endpoint](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event).
+
+You can also combine `workflow_dispatch` with other triggers — for example, to run on push *and* allow manual runs:
+
+```yaml
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
 ```
 
 ---
