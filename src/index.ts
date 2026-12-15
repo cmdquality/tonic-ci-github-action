@@ -72,8 +72,9 @@ async function writeSummary(report: RunReportResponse): Promise<void> {
   try {
     const icon = report.verdict === 'PASS' ? '✅' : report.verdict === 'FAIL' ? '❌' : '⚠️';
     const reportLink = report.tonicUrl ?? report.reportUrl;
+    const { testsRun, failed, failedTests } = report.summary;
 
-    await core.summary
+    const builder = core.summary
       .addHeading(`${icon} Tonic Suite — ${report.verdict}`)
       .addTable([
         [
@@ -83,14 +84,37 @@ async function writeSummary(report: RunReportResponse): Promise<void> {
           { data: 'Pass rate', header: true },
         ],
         [
-          String(report.summary.testsRun),
+          String(testsRun),
           String(report.summary.passed),
-          String(report.summary.failed),
+          String(failed),
           `${report.summary.passRate.toFixed(2)}%`,
         ],
-      ])
-      .addLink('View full report in Tonic Suite', reportLink)
-      .write();
+      ]);
+
+    // Explain when the run ended before any tests were recorded.
+    if (testsRun === 0 && report.verdict !== 'PASS') {
+      const sourceNote = report.errorSource ? ` (source: ${report.errorSource})` : '';
+      builder.addRaw(
+        `<p>⚠️ The run ended with <strong>${report.verdict}</strong> before any tests were recorded${sourceNote}. This is typically a configuration or environment issue.</p>`,
+        true
+      );
+    }
+
+    // List failed tests in a collapsible section.
+    if (failedTests.length > 0) {
+      const items = failedTests
+        .map(t => {
+          const label = t.suiteName ? `${t.suiteName} › ${t.name}` : t.name;
+          return `<li>${label}${t.message ? ` — ${t.message}` : ''}</li>`;
+        })
+        .join('');
+      builder.addDetails(
+        `${failed} failed test${failed !== 1 ? 's' : ''}`,
+        `<ul>${items}</ul>`
+      );
+    }
+
+    await builder.addLink('View full report in Tonic Suite', reportLink).write();
   } catch (err) {
     core.warning(`Failed to write job summary: ${(err as Error).message}`);
   }
@@ -123,15 +147,23 @@ async function generateFallbackJunit(report: RunReportResponse): Promise<void> {
       const msg  = esc(t.message || 'Test failed');
       return `    <testcase name="${name}" classname="${cls}" time="0"><failure message="${msg}"/></testcase>`;
     });
-    // When the run errored before tests ran, record it as a single error testcase.
-    if (verdict === 'ERROR' && testsRun === 0) {
+    // When the run ended before any tests ran, add a synthetic testcase so JUnit parsers surface the failure.
+    const noTestsRan = testsRun === 0 && failedTests.length === 0;
+    if (noTestsRan) {
       const src = report.errorSource ? ` (source: ${esc(report.errorSource)})` : '';
-      testcaseXml.push(`    <testcase name="Tonic run" classname="tonic" time="0"><error message="Run ended with ERROR${src}"/></testcase>`);
+      if (verdict === 'ERROR') {
+        testcaseXml.push(`    <testcase name="Tonic run" classname="tonic" time="0"><error message="Run ended with ERROR${src}"/></testcase>`);
+      } else if (verdict === 'FAIL') {
+        testcaseXml.push(`    <testcase name="Tonic run" classname="tonic" time="0"><failure message="Run ended with FAIL — no tests recorded${src}"/></testcase>`);
+      }
     }
+    const totalTests = testsRun || testcaseXml.length;
+    const totalFailures = failed + (noTestsRan && verdict === 'FAIL' ? 1 : 0);
+    const totalErrors = noTestsRan && verdict === 'ERROR' ? 1 : 0;
     const xml = [
       '<?xml version="1.0" encoding="UTF-8"?>',
-      `<testsuites name="Tonic Suite" tests="${testsRun || testcaseXml.length}" failures="${failed}" errors="${verdict === 'ERROR' ? 1 : 0}" time="0">`,
-      `  <testsuite name="Tonic Suite" tests="${testsRun || testcaseXml.length}" failures="${failed}" errors="${verdict === 'ERROR' ? 1 : 0}" skipped="0" time="0">`,
+      `<testsuites name="Tonic Suite" tests="${totalTests}" failures="${totalFailures}" errors="${totalErrors}" time="0">`,
+      `  <testsuite name="Tonic Suite" tests="${totalTests}" failures="${totalFailures}" errors="${totalErrors}" skipped="0" time="0">`,
       ...testcaseXml,
       `  </testsuite>`,
       `</testsuites>`,

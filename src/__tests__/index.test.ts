@@ -20,6 +20,8 @@ jest.mock('@actions/core', () => ({
   summary: {
     addHeading: jest.fn().mockReturnThis(),
     addTable: jest.fn().mockReturnThis(),
+    addRaw: jest.fn().mockReturnThis(),
+    addDetails: jest.fn().mockReturnThis(),
     addLink: jest.fn().mockReturnThis(),
     write: jest.fn().mockResolvedValue(undefined),
   },
@@ -117,6 +119,8 @@ describe('getBuildContext — env var reading', () => {
       summary: {
         addHeading: jest.fn().mockReturnThis(),
         addTable: jest.fn().mockReturnThis(),
+        addRaw: jest.fn().mockReturnThis(),
+        addDetails: jest.fn().mockReturnThis(),
         addLink: jest.fn().mockReturnThis(),
         write: jest.fn().mockResolvedValue(undefined),
       },
@@ -213,6 +217,8 @@ describe('verdict: CANCELLED from poller — sets the job as failed', () => {
       summary: {
         addHeading: jest.fn().mockReturnThis(),
         addTable: jest.fn().mockReturnThis(),
+        addRaw: jest.fn().mockReturnThis(),
+        addDetails: jest.fn().mockReturnThis(),
         addLink: jest.fn().mockReturnThis(),
         write: jest.fn().mockResolvedValue(undefined),
       },
@@ -269,6 +275,8 @@ describe('verdict: CANCELLED from report — sets the job as failed', () => {
       summary: {
         addHeading: jest.fn().mockReturnThis(),
         addTable: jest.fn().mockReturnThis(),
+        addRaw: jest.fn().mockReturnThis(),
+        addDetails: jest.fn().mockReturnThis(),
         addLink: jest.fn().mockReturnThis(),
         write: jest.fn().mockResolvedValue(undefined),
       },
@@ -313,6 +321,198 @@ describe('verdict: CANCELLED from report — sets the job as failed', () => {
   });
 });
 
+function makeSummaryMock() {
+  return {
+    addHeading: jest.fn().mockReturnThis(),
+    addTable: jest.fn().mockReturnThis(),
+    addRaw: jest.fn().mockReturnThis(),
+    addDetails: jest.fn().mockReturnThis(),
+    addLink: jest.fn().mockReturnThis(),
+    write: jest.fn().mockResolvedValue(undefined),
+  };
+}
+
+describe('writeSummary — FAIL with 0 tests', () => {
+  it('adds an explanatory note when no tests were recorded', async () => {
+    jest.resetModules();
+    jest.doMock('child_process', () => ({ execSync: jest.fn().mockReturnValue('') }));
+    const summary = makeSummaryMock();
+    jest.doMock('@actions/core', () => ({
+      getInput: jest.fn(),
+      setOutput: jest.fn(),
+      setFailed: jest.fn(),
+      info: jest.fn(),
+      warning: jest.fn(),
+      error: jest.fn(),
+      summary,
+    }));
+    jest.doMock('@actions/artifact', () => ({
+      DefaultArtifactClient: jest.fn().mockImplementation(() => ({ uploadArtifact: jest.fn().mockResolvedValue({}) })),
+    }));
+    jest.doMock('@actions/http-client', () => ({
+      HttpClient: jest.fn().mockImplementation(() => ({ get: jest.fn().mockResolvedValue({ readBody: jest.fn().mockResolvedValue('') }) })),
+    }));
+    jest.doMock('../auth', () => ({ buildBasicAuth: jest.fn().mockReturnValue('Basic x') }));
+    jest.doMock('../client', () => ({
+      triggerRun: jest.fn().mockResolvedValue({ runId: 'run-f0' }),
+      getRunReport: jest.fn().mockResolvedValue({
+        verdict: 'FAIL',
+        errorSource: 'CONFIGURATION',
+        summary: { testsRun: 0, passed: 0, failed: 0, passRate: 0, failedTests: [] },
+        junitXmlUrl: null,
+        reportUrl: 'https://tonic/report',
+      }),
+      getRunStatus: jest.fn(),
+      cancelRun: jest.fn(),
+    }));
+    jest.doMock('../poller', () => ({ pollUntilComplete: jest.fn().mockResolvedValue('COMPLETE') }));
+
+    const freshCore = await import('@actions/core');
+    (freshCore.getInput as jest.Mock).mockImplementation((name: string) => {
+      const map: Record<string, string> = {
+        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra-1',
+        mode: 'gate', 'on-error': 'fail', 'timeout-minutes': '1',
+      };
+      return map[name] ?? '';
+    });
+
+    await import('../index');
+    await new Promise<void>(resolve => { setTimeout(resolve, 50); });
+
+    expect(summary.addRaw).toHaveBeenCalledWith(
+      expect.stringContaining('FAIL'),
+      true
+    );
+    expect(summary.addRaw).toHaveBeenCalledWith(
+      expect.stringContaining('CONFIGURATION'),
+      true
+    );
+  });
+});
+
+describe('writeSummary — failed tests listed', () => {
+  it('adds a collapsible section with the names of failed tests', async () => {
+    jest.resetModules();
+    jest.doMock('child_process', () => ({ execSync: jest.fn().mockReturnValue('') }));
+    const summary = makeSummaryMock();
+    jest.doMock('@actions/core', () => ({
+      getInput: jest.fn(),
+      setOutput: jest.fn(),
+      setFailed: jest.fn(),
+      info: jest.fn(),
+      warning: jest.fn(),
+      error: jest.fn(),
+      summary,
+    }));
+    jest.doMock('@actions/artifact', () => ({
+      DefaultArtifactClient: jest.fn().mockImplementation(() => ({ uploadArtifact: jest.fn().mockResolvedValue({}) })),
+    }));
+    jest.doMock('@actions/http-client', () => ({
+      HttpClient: jest.fn().mockImplementation(() => ({ get: jest.fn().mockResolvedValue({ readBody: jest.fn().mockResolvedValue('<xml/>') }) })),
+    }));
+    jest.doMock('../auth', () => ({ buildBasicAuth: jest.fn().mockReturnValue('Basic x') }));
+    jest.doMock('../client', () => ({
+      triggerRun: jest.fn().mockResolvedValue({ runId: 'run-f1' }),
+      getRunReport: jest.fn().mockResolvedValue({
+        verdict: 'FAIL',
+        errorSource: null,
+        summary: {
+          testsRun: 3, passed: 1, failed: 2, passRate: 33.33,
+          failedTests: [
+            { name: 'login fails gracefully', suiteName: 'Auth', message: 'Expected 401' },
+            { name: 'submit without input', suiteName: undefined, message: undefined },
+          ],
+        },
+        junitXmlUrl: 'https://s3/junit.xml',
+        reportUrl: 'https://tonic/report',
+      }),
+      getRunStatus: jest.fn(),
+      cancelRun: jest.fn(),
+    }));
+    jest.doMock('../poller', () => ({ pollUntilComplete: jest.fn().mockResolvedValue('COMPLETE') }));
+
+    const freshCore = await import('@actions/core');
+    (freshCore.getInput as jest.Mock).mockImplementation((name: string) => {
+      const map: Record<string, string> = {
+        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra-1',
+        mode: 'gate', 'on-error': 'fail', 'timeout-minutes': '1',
+      };
+      return map[name] ?? '';
+    });
+
+    await import('../index');
+    await new Promise<void>(resolve => { setTimeout(resolve, 50); });
+
+    expect(summary.addDetails).toHaveBeenCalledWith(
+      expect.stringContaining('2 failed tests'),
+      expect.stringContaining('login fails gracefully')
+    );
+    expect(summary.addDetails).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining('Expected 401')
+    );
+    // PASS with testsRun > 0 — addRaw should NOT have been called
+    expect(summary.addRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe('generateFallbackJunit — FAIL with 0 tests', () => {
+  it('writes a synthetic failure testcase and correct counts into the JUnit XML', async () => {
+    jest.resetModules();
+
+    const mockWriteFileSync = jest.fn();
+    jest.doMock('fs', () => ({ ...jest.requireActual('fs'), writeFileSync: mockWriteFileSync }));
+    jest.doMock('child_process', () => ({ execSync: jest.fn().mockReturnValue('') }));
+    jest.doMock('@actions/core', () => ({
+      getInput: jest.fn(),
+      setOutput: jest.fn(),
+      setFailed: jest.fn(),
+      info: jest.fn(),
+      warning: jest.fn(),
+      error: jest.fn(),
+      summary: makeSummaryMock(),
+    }));
+    jest.doMock('@actions/artifact', () => ({
+      DefaultArtifactClient: jest.fn().mockImplementation(() => ({ uploadArtifact: jest.fn().mockResolvedValue({}) })),
+    }));
+    jest.doMock('@actions/http-client', () => ({
+      HttpClient: jest.fn().mockImplementation(() => ({ get: jest.fn() })),
+    }));
+    jest.doMock('../auth', () => ({ buildBasicAuth: jest.fn().mockReturnValue('Basic x') }));
+    jest.doMock('../client', () => ({
+      triggerRun: jest.fn().mockResolvedValue({ runId: 'run-f2' }),
+      getRunReport: jest.fn().mockResolvedValue({
+        verdict: 'FAIL',
+        errorSource: null,
+        summary: { testsRun: 0, passed: 0, failed: 0, passRate: 0, failedTests: [] },
+        junitXmlUrl: null,
+        reportUrl: 'https://tonic/report',
+      }),
+      getRunStatus: jest.fn(),
+      cancelRun: jest.fn(),
+    }));
+    jest.doMock('../poller', () => ({ pollUntilComplete: jest.fn().mockResolvedValue('COMPLETE') }));
+
+    const freshCore = await import('@actions/core');
+    (freshCore.getInput as jest.Mock).mockImplementation((name: string) => {
+      const map: Record<string, string> = {
+        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra-1',
+        mode: 'report-only', 'on-error': 'continue', 'timeout-minutes': '1',
+      };
+      return map[name] ?? '';
+    });
+
+    await import('../index');
+    await new Promise<void>(resolve => { setTimeout(resolve, 50); });
+
+    expect(mockWriteFileSync).toHaveBeenCalled();
+    const xml = mockWriteFileSync.mock.calls[0]?.[1] as string;
+    expect(xml).toContain('failures="1"');
+    expect(xml).toContain('errors="0"');
+    expect(xml).toContain('<failure message="Run ended with FAIL');
+  });
+});
+
 describe('getBuildContext — commitTimestamp fallback', () => {
   it('omits commitTimestamp when git is unavailable', async () => {
     jest.resetModules();
@@ -330,6 +530,8 @@ describe('getBuildContext — commitTimestamp fallback', () => {
       summary: {
         addHeading: jest.fn().mockReturnThis(),
         addTable: jest.fn().mockReturnThis(),
+        addRaw: jest.fn().mockReturnThis(),
+        addDetails: jest.fn().mockReturnThis(),
         addLink: jest.fn().mockReturnThis(),
         write: jest.fn().mockResolvedValue(undefined),
       },
