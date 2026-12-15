@@ -29,14 +29,18 @@ Trigger a [Tonic Suite](https://tonicsuite.io) automated test run directly from 
 
 ## Prerequisites
 
-> **Role requirement:** Only a **Division Admin** can create credentials and run addresses in Tonic Suite. If you do not have that role, ask your Division Admin to complete steps 1–3.
+> **Role requirement:** Only a **Division Admin** can create credentials in Tonic Suite and access usage metrics. If you do not have that role, ask your Division Admin to complete steps 1–2.
 
 1. In Tonic Suite, open your division and go to **Build Access → Credentials**
 2. Click **New credential**, follow the wizard, and copy the **client ID** and **client secret**
-3. Add them to your GitHub repository as secrets named `TONIC_CLIENT_ID` and `TONIC_CLIENT_SECRET`
-4. Go to **Build Access → Run Addresses**, create a run address for the script or test suite you want to trigger, and copy its **run address ID** (`ra_…`)
+3. Add them to your GitHub repository as GitHub **Secrets**:
+   - `TONIC_CLIENT_ID`
+   - `TONIC_CLIENT_SECRET`
+4. Navigate to the test suite or script you want to run in Tonic Suite, open its panel, and click **Copy** to copy its **run address ID** (`ra_…`)
+5. Add it to your GitHub repository as a GitHub Actions **Variable** (not sensitive):
+   - `TONIC_RUN_ADDRESS_ID`
 
-> **Feedback time metrics:** The usage dashboard tracks time from commit to test results. To enable this, add `actions/checkout@v4` as a step _before_ this action — without a checkout the feedback-time metric shows as N/A.
+> **Feedback time metrics:** The usage dashboard (accessible to Division Admins only) tracks time from commit to test results. To enable this, add `actions/checkout@v4` as a step _before_ this action — it reads the commit timestamp from your git history. Without a checkout, the feedback-time metric shows as N/A.
 
 ---
 
