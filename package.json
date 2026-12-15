@@ -13,7 +13,7 @@
   "dependencies": {
     "@actions/artifact": "^2.1.11",
     "@actions/core": "^1.10.1",
-    "@actions/http-client": "^4.0.1"
+    "@actions/http-client": "^2.2.3"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -29,8 +29,9 @@
     "typescript": "^6.0.3"
   },
   "overrides": {
-    "@actions/http-client": "^4.0.1",
-    "cross-spawn": "^7.1.1"
+    "cross-spawn": "^7.1.1",
+    "undici": "^6.29.2",
+    "@fastify/busboy": "^3.2.7"
   },
   "jest": {
     "testEnvironment": "node",
