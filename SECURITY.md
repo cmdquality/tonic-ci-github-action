@@ -26,7 +26,7 @@ Include in your report:
 
 This policy covers the `tonic-ci-github-action` repository only — the action code, its dependencies, and the workflow files in this repo.
 
-Vulnerabilities in the Tonic Suite platform itself should be reported through the [Tonic Suite support portal](https://tonicsuite.io).
+Vulnerabilities in the Tonic Suite platform itself should be reported to [tonicsupport@commandquality.co.za](mailto:tonicsupport@commandquality.co.za).
 
 ## Security Practices
 
