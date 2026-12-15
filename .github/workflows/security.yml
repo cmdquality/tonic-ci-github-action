@@ -2,8 +2,8 @@ name: Security Audit
 
 on:
   schedule:
-    # Every Monday at 08:00 UTC
-    - cron: '0 8 * * 1'
+    # Every Monday at 00:00 UTC (02:00 SAST)
+    - cron: '0 0 * * 1'
   workflow_dispatch:
 
 jobs:
