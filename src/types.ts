@@ -40,6 +40,13 @@ export interface RunStatusResponse {
 export type Verdict = 'PASS' | 'FAIL' | 'ERROR' | 'CANCELLED';
 export type ErrorSource = 'PLATFORM' | 'ENVIRONMENT' | 'CONFIGURATION' | null;
 
+export interface StatusMember {
+  runId?: string | null;
+  displayName?: string | null;
+  status?: string | null;
+  failureReason?: string | null;
+}
+
 export interface FailedTest {
   name: string;
   suiteName?: string;

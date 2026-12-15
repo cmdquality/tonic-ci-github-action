@@ -1,4 +1,4 @@
-import { triggerRun, getRunStatus, getRunReport, cancelRun } from '../client';
+import { triggerRun, getRunStatus, getRunReport, cancelRun, describeFailure, summariseMembers } from '../client';
 import * as http from '@actions/http-client';
 
 jest.mock('@actions/http-client');
@@ -184,5 +184,31 @@ describe('cancelRun', () => {
     MockHttpClient.mockImplementation(() => ({ postJson } as unknown as http.HttpClient));
 
     await expect(cancelRun(AUTH, CI_RUN_ID)).resolves.not.toThrow();
+  });
+});
+
+describe('summariseMembers', () => {
+  it('counts passed and failed scripts and lists the failed ones with their reason', () => {
+    const r = summariseMembers([
+      { runId: 'r1', displayName: 'Login', status: 'PASSED' },
+      { runId: 'r2', displayName: 'Checkout', status: 'FAILED', failureReason: 'Timeout' },
+    ], 'FAIL');
+    expect(r).toMatchObject({ testsRun: 2, passed: 1, failed: 1, passRate: 50 });
+    expect(r.failedTests).toEqual([{ name: 'Checkout', message: 'Timeout' }]);
+  });
+
+  it('falls back to the verdict when no members are returned', () => {
+    expect(summariseMembers(null, 'PASS')).toMatchObject({ testsRun: 0, passRate: 100 });
+    expect(summariseMembers(undefined, 'ERROR')).toMatchObject({ testsRun: 0, passRate: 0 });
+  });
+});
+
+describe('describeFailure', () => {
+  it('includes errorCode and message from the body', () => {
+    expect(describeFailure('Failed to trigger run', 400, { errorCode: 'VALIDATION_FAILED', message: 'bad id' }))
+      .toBe('Failed to trigger run (400 VALIDATION_FAILED): bad id');
+  });
+  it('copes with an empty body', () => {
+    expect(describeFailure('Failed', 500, null)).toBe('Failed (500)');
   });
 });

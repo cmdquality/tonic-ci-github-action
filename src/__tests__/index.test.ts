@@ -66,7 +66,7 @@ describe('getBuildContext — env var reading', () => {
       const map: Record<string, string> = {
         'client-id': 'cid',
         'client-secret': 'cs',
-        'run-address-id': 'ra-001',
+        'run-address-id': 'ra_001',
         mode: 'gate',
         'on-error': 'fail',
         'timeout-minutes': '1',
@@ -88,7 +88,7 @@ describe('getBuildContext — env var reading', () => {
 
     expect(triggerRun).toHaveBeenCalledWith(
       expect.any(String),
-      'ra-001',
+      'ra_001',
       {
         repository: 'cmdquality/my-app',
         branch: undefined,
@@ -153,7 +153,7 @@ describe('getBuildContext — env var reading', () => {
     const freshCore = await import('@actions/core');
     (freshCore.getInput as jest.Mock).mockImplementation((name: string) => {
       const map: Record<string, string> = {
-        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra-001',
+        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra_001',
         mode: 'gate', 'on-error': 'fail', 'timeout-minutes': '1',
         'include-branch': 'true',
       };
@@ -164,7 +164,7 @@ describe('getBuildContext — env var reading', () => {
 
     expect(mockTriggerRun).toHaveBeenCalledWith(
       expect.any(String),
-      'ra-001',
+      'ra_001',
       expect.objectContaining({ branch: 'main' })
     );
   });
@@ -243,7 +243,7 @@ describe('verdict: CANCELLED from poller — sets the job as failed', () => {
     const freshCore = await import('@actions/core');
     (freshCore.getInput as jest.Mock).mockImplementation((name: string) => {
       const map: Record<string, string> = {
-        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra-1',
+        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra_1',
         mode: 'gate', 'on-error': 'fail', 'timeout-minutes': '1',
       };
       return map[name] ?? '';
@@ -307,7 +307,7 @@ describe('verdict: CANCELLED from report — sets the job as failed', () => {
     const freshCore = await import('@actions/core');
     (freshCore.getInput as jest.Mock).mockImplementation((name: string) => {
       const map: Record<string, string> = {
-        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra-1',
+        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra_1',
         mode: 'gate', 'on-error': 'fail', 'timeout-minutes': '1',
       };
       return map[name] ?? '';
@@ -370,7 +370,7 @@ describe('writeSummary — FAIL with 0 tests', () => {
     const freshCore = await import('@actions/core');
     (freshCore.getInput as jest.Mock).mockImplementation((name: string) => {
       const map: Record<string, string> = {
-        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra-1',
+        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra_1',
         mode: 'gate', 'on-error': 'fail', 'timeout-minutes': '1',
       };
       return map[name] ?? '';
@@ -434,7 +434,7 @@ describe('writeSummary — failed tests listed', () => {
     const freshCore = await import('@actions/core');
     (freshCore.getInput as jest.Mock).mockImplementation((name: string) => {
       const map: Record<string, string> = {
-        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra-1',
+        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra_1',
         mode: 'gate', 'on-error': 'fail', 'timeout-minutes': '1',
       };
       return map[name] ?? '';
@@ -496,7 +496,7 @@ describe('generateFallbackJunit — FAIL with 0 tests', () => {
     const freshCore = await import('@actions/core');
     (freshCore.getInput as jest.Mock).mockImplementation((name: string) => {
       const map: Record<string, string> = {
-        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra-1',
+        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra_1',
         mode: 'report-only', 'on-error': 'continue', 'timeout-minutes': '1',
       };
       return map[name] ?? '';
@@ -521,7 +521,7 @@ describe('getBuildContext — commitTimestamp fallback', () => {
       execSync: jest.fn().mockImplementation(() => { throw new Error('not a git repository'); }),
     }));
     jest.doMock('@actions/core', () => ({
-      getInput: jest.fn().mockReturnValue(''),
+      getInput: jest.fn().mockImplementation((n: string) => (n === 'run-address-id' ? 'ra_1' : '')),
       setOutput: jest.fn(),
       setFailed: jest.fn(),
       info: jest.fn(),
@@ -561,7 +561,7 @@ describe('getBuildContext — commitTimestamp fallback', () => {
     const freshCore = await import('@actions/core');
     (freshCore.getInput as jest.Mock).mockImplementation((name: string) => {
       const map: Record<string, string> = {
-        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra-001',
+        'client-id': 'cid', 'client-secret': 'cs', 'run-address-id': 'ra_001',
         mode: 'gate', 'on-error': 'fail', 'timeout-minutes': '1',
       };
       return map[name] ?? '';
@@ -574,5 +574,67 @@ describe('getBuildContext — commitTimestamp fallback', () => {
       expect.any(String),
       expect.objectContaining({ commitTimestamp: undefined }),
     );
+  });
+});
+
+describe('inputs and cancellation', () => {
+  async function load(inputs: Record<string, string>, extra: Record<string, unknown> = {}) {
+    jest.resetModules();
+    const core = {
+      getInput: jest.fn().mockImplementation((n: string) => inputs[n] ?? ''),
+      setOutput: jest.fn(), setFailed: jest.fn(), info: jest.fn(), warning: jest.fn(), error: jest.fn(),
+      summary: {
+        addHeading: jest.fn().mockReturnThis(), addTable: jest.fn().mockReturnThis(), addRaw: jest.fn().mockReturnThis(),
+        addDetails: jest.fn().mockReturnThis(), addLink: jest.fn().mockReturnThis(), write: jest.fn().mockResolvedValue(undefined),
+      },
+    };
+    jest.doMock('child_process', () => ({ execSync: jest.fn().mockReturnValue('') }));
+    jest.doMock('@actions/core', () => core);
+    jest.doMock('@actions/artifact', () => ({ DefaultArtifactClient: jest.fn().mockImplementation(() => ({ uploadArtifact: jest.fn().mockResolvedValue({}) })) }));
+    jest.doMock('@actions/http-client', () => ({ HttpClient: jest.fn().mockImplementation(() => ({ get: jest.fn() })) }));
+    jest.doMock('../auth', () => ({ buildBasicAuth: jest.fn().mockReturnValue('Basic x') }));
+    const client = { triggerRun: jest.fn().mockResolvedValue({ runId: 'run-x' }), getRunReport: jest.fn(), getRunStatus: jest.fn(), cancelRun: jest.fn().mockResolvedValue(undefined), ...extra };
+    jest.doMock('../client', () => client);
+    jest.doMock('../poller', () => ({ pollUntilComplete: jest.fn().mockResolvedValue('COMPLETE') }));
+    await import('../index');
+    await new Promise<void>(resolve => { setTimeout(resolve, 50); });
+    return { core, client };
+  }
+  const base = { 'client-id': 'c', 'client-secret': 's', 'run-address-id': 'ra_1', mode: 'gate', 'on-error': 'fail', 'timeout-minutes': '1' };
+
+  it('fails before any call when run-address-id does not start with ra_', async () => {
+    const { core, client } = await load({ ...base, 'run-address-id': 'cirun_1' });
+    expect(client.triggerRun).not.toHaveBeenCalled();
+    expect((core.setFailed as jest.Mock).mock.calls[0][0]).toContain('ra_');
+  });
+
+  it('still fails a bad input in report-only mode', async () => {
+    const { core } = await load({ ...base, mode: 'report-only', 'run-address-id': 'nope' });
+    expect(core.setFailed).toHaveBeenCalled();
+  });
+
+  it('turns a request error into a warning in report-only mode', async () => {
+    const { core } = await load({ ...base, mode: 'report-only' }, { triggerRun: jest.fn().mockRejectedValue(new Error('Failed to trigger run (503)')) });
+    expect(core.setFailed).not.toHaveBeenCalled();
+    expect((core.warning as jest.Mock).mock.calls[0][0]).toContain('503');
+  });
+
+  it('fails a request error in gate mode with on-error fail', async () => {
+    const { core } = await load(base, { triggerRun: jest.fn().mockRejectedValue(new Error('Failed to trigger run (503)')) });
+    expect(core.setFailed).toHaveBeenCalledWith('Failed to trigger run (503)');
+  });
+
+  it('cancels the Tonic run on SIGINT (once)', async () => {
+    // handlers left by earlier tests' module loads would also fire
+    process.removeAllListeners('SIGINT');
+    process.removeAllListeners('SIGTERM');
+    const exit = jest.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    const { client } = await load(base, { getRunReport: jest.fn().mockResolvedValue({ verdict: 'PASS', errorSource: null, summary: { testsRun: 0, passed: 0, failed: 0, passRate: 100, failedTests: [] }, junitXmlUrl: '', reportUrl: '' }) });
+    process.emit('SIGINT');
+    process.emit('SIGTERM');
+    await new Promise<void>(resolve => { setTimeout(resolve, 20); });
+    expect(client.cancelRun).toHaveBeenCalledTimes(1);
+    expect(client.cancelRun).toHaveBeenCalledWith('Basic x', 'run-x');
+    exit.mockRestore();
   });
 });

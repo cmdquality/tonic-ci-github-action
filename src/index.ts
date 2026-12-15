@@ -12,21 +12,31 @@ import { ActionInputs, BuildContext, Mode, OnError, RunReportResponse } from './
 
 const POST_DEPLOY_EVENTS = new Set(['deployment', 'deployment_status']);
 
+/** A bad input is the caller's mistake, so it fails the step in every mode. */
+class InputError extends Error {}
+
 function getInputs(): ActionInputs {
   const mode = (core.getInput('mode') || 'gate') as Mode;
   const onError = (core.getInput('on-error') || 'fail') as OnError;
 
   if (mode !== 'gate' && mode !== 'report-only') {
-    throw new Error(`Invalid mode "${mode}". Expected "gate" or "report-only".`);
+    throw new InputError(`Invalid mode "${mode}". Expected "gate" or "report-only".`);
   }
   if (onError !== 'fail' && onError !== 'continue') {
-    throw new Error(`Invalid on-error "${onError}". Expected "fail" or "continue".`);
+    throw new InputError(`Invalid on-error "${onError}". Expected "fail" or "continue".`);
+  }
+
+  const runAddressId = core.getInput('run-address-id', { required: true });
+  if (!/^ra_/.test(runAddressId)) {
+    throw new InputError(
+      `run-address-id "${runAddressId}" is not a run address ID. It starts with "ra_"; copy it from Pipeline connections in Tonic.`
+    );
   }
 
   return {
     clientId: core.getInput('client-id', { required: true }),
     clientSecret: core.getInput('client-secret', { required: true }),
-    runAddressId: core.getInput('run-address-id', { required: true }),
+    runAddressId,
     mode,
     onError,
     timeoutMinutes: parseInt(core.getInput('timeout-minutes') || '30', 10),
@@ -189,11 +199,17 @@ async function run(): Promise<void> {
   core.info(`Run started — ID: ${runId}`);
   core.setOutput('run-id', runId);
 
-  process.once('SIGTERM', async () => {
+  // GitHub sends SIGINT first when a workflow is cancelled, then SIGTERM; handle both, cancel once.
+  let cancelling = false;
+  const onCancel = async (): Promise<void> => {
+    if (cancelling) return;
+    cancelling = true;
     core.info('Pipeline cancelled — cancelling Tonic run…');
     await cancelRun(auth, runId).catch(() => {});
     process.exit(1);
-  });
+  };
+  process.once('SIGINT', onCancel);
+  process.once('SIGTERM', onCancel);
 
   core.info('Waiting for run to complete…');
   const finalStatus = await pollUntilComplete(auth, runId, inputs.timeoutMinutes);
@@ -239,10 +255,11 @@ async function run(): Promise<void> {
 
   if (report.verdict === 'ERROR') {
     const msg = `Run ${runId} ended with ERROR${report.errorSource ? ` (source: ${report.errorSource})` : ''}.`;
-    if (inputs.onError === 'fail') {
+    // BRS §8.5: report-only never fails the step; in gate mode on-error decides.
+    if (inputs.mode === 'gate' && inputs.onError === 'fail') {
       core.setFailed(msg);
     } else {
-      core.warning(`${msg} Continuing because on-error is set to "continue".`);
+      core.warning(`${msg} Continuing because ${inputs.mode === 'report-only' ? 'mode is report-only' : 'on-error is set to "continue"'}.`);
     }
     return;
   }
@@ -256,5 +273,15 @@ async function run(): Promise<void> {
 }
 
 run().catch((err: Error) => {
-  core.setFailed(err.message);
+  // A request error (Tonic unreachable, bad credentials) is an ERROR outcome: report-only and
+  // on-error: continue must not fail the step (BRS §8.5, Q4). A bad input always fails.
+  let tolerate = false;
+  try {
+    tolerate = core.getInput('mode') === 'report-only' || core.getInput('on-error') === 'continue';
+  } catch { /* inputs unreadable */ }
+  if (tolerate && !(err instanceof InputError)) {
+    core.warning(`${err.message} Continuing because the step is report-only or on-error is "continue".`);
+  } else {
+    core.setFailed(err.message);
+  }
 });
