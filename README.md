@@ -47,6 +47,13 @@ Trigger a [Tonic Suite](https://tonicsuite.io) automated test run directly from 
 ## Quick Start
 
 ```yaml
+name: Tonic Suite Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
 jobs:
   tonic-tests:
     runs-on: ubuntu-latest
@@ -238,7 +245,7 @@ on:
 ## Key Concepts
 
 **Run address (`run-address-id`)**
-A run address is a saved target in Tonic Suite that points to a specific script or test suite in a specific environment. Create and manage run addresses under **Build Access → Run Addresses** in the Tonic Suite web app, then reference a run address by its ID (`ra_…`) here. The credential authenticates the request; the run address tells Tonic Suite what to execute.
+A run address is a saved target in Tonic Suite that points to a specific script or test suite in a specific environment. To find it, navigate to the test suite or script you want to run in Tonic Suite, open its panel, and click **Copy** to copy the run address ID (`ra_…`). The credential authenticates the request; the run address tells Tonic Suite what to execute.
 
 **Quality gate (`mode: gate`)**
 When `mode` is `gate`, a `FAIL` verdict fails the job and blocks the pipeline — preventing a broken release from going out. This is the default and recommended setting for production pipelines. Use `mode: report-only` to surface test results without blocking the job.
@@ -247,7 +254,7 @@ When `mode` is `gate`, a `FAIL` verdict fails the job and blocks the pipeline �
 The action polls Tonic Suite until the run reaches a terminal state (`PASS`, `FAIL`, `ERROR`, or `CANCELLED`). If the run is still in progress after `timeout-minutes` minutes, the action stops polling, treats the run as `ERROR`, and applies your `on-error` setting. Default is 30 minutes.
 
 **Deploy-frequency metric (`trigger`)**
-Tonic Suite tracks how often tests run after a deployment (BRS Q8). Set `trigger: post-deployment` on runs that follow a deployment job, or use a `deployment` / `deployment_status` GitHub event to have it auto-detected.
+Tonic Suite tracks how often tests run after a deployment. Set `trigger: post-deployment` on runs that follow a deployment job, or use a `deployment` / `deployment_status` GitHub event to have it auto-detected.
 
 **Branch telemetry (`include-branch`)**
 Branch names are not sent by default because they can contain sensitive information (ticket IDs, internal feature or team names). Set `include-branch: true` to opt in if your organisation's branch naming conventions allow it.
