@@ -40,6 +40,18 @@
           "tsconfig": "tsconfig.test.json"
         }
       ]
+    },
+    "collectCoverageFrom": [
+      "src/**/*.ts",
+      "!src/**/__tests__/**"
+    ],
+    "coverageThreshold": {
+      "global": {
+        "lines": 80,
+        "statements": 80,
+        "functions": 75,
+        "branches": 60
+      }
     }
   }
 }
